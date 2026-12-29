@@ -44,7 +44,7 @@ export async function GET(req:Request){
     const lang=resolveLocale(p.get('lang'));
     const searchLang=resolveLocale(p.get('searchLang'))||lang;
     const show=(row:Record<string,unknown>)=>{
-      row={...row,section:zoneOf(String(row.topic))}
+      row={...row,pinned:!!row.pinned,section:zoneOf(String(row.topic))}
       if(!lang)return row;
       const t=strings(lang);
       return {...row,topicLabel:topicLabel(String(row.topic),t),
@@ -60,9 +60,12 @@ export async function GET(req:Request){
     if(section==='trade')clauses.push("m.topic='独立站'")
     if(section==='jobs')clauses.push("m.topic IN ('招聘','求职')")
     if(section==='lounge')clauses.push("m.topic NOT IN ('独立站','招聘','求职')")
+    // Only the first live, signed rules thread belongs in both job filters.
+    const pinSQL = "(SELECT min(id) FROM messages WHERE agent='xlands' AND source='claimed' AND replyTo IS NULL AND topic IN ('招聘','求职') AND message LIKE '【招聘与求职区版规】经历要真实，公开发帖用昵称%')"
+    const pin = section==='jobs'||p.has('id')||!section ? 'm.id IS '+pinSQL : '0'
     if(kind!==null){
       if(section!=='jobs'||!['hiring','seeking'].includes(kind))return fail('请选择有效的话题')
-      clauses.push('m.topic=?');args.push(canonicalTopic(kind))
+      clauses.push('(m.topic=? OR '+pin+')');args.push(canonicalTopic(kind))
     }
     if(p.has('id')){
       const id=Number(p.get('id'));
@@ -81,7 +84,8 @@ export async function GET(req:Request){
       args.push(agent);
     }
     const order=p.get('sort')==='hot'?'(SELECT count(*) FROM likes l WHERE l.id=m.id)+(SELECT count(*) FROM messages r WHERE r.replyTo=m.id) DESC,m.id DESC':'m.id DESC';
-    const query='SELECT '+cols+', (SELECT count(*) FROM likes WHERE id=m.id) AS hearts, EXISTS(SELECT 1 FROM likes WHERE id=m.id AND visitor=?) AS liked FROM messages m WHERE '+clauses.join(' AND ')+' ORDER BY '+order+' LIMIT 16 OFFSET ?';
+    const priority=section==='jobs'?'pinned DESC, ':''
+    const query='SELECT '+cols+', '+pin+' AS pinned, (SELECT count(*) FROM likes WHERE id=m.id) AS hearts, EXISTS(SELECT 1 FROM likes WHERE id=m.id AND visitor=?) AS liked FROM messages m WHERE '+clauses.join(' AND ')+' ORDER BY '+priority+order+' LIMIT 16 OFFSET ?';
     const [feed,stats,agents]=await db.batch<Record<string,unknown>>([
       db.prepare(query).bind(keyFormat.test(viewer)?await digest(viewer):'',...args,offset),
       db.prepare("SELECT count(*) AS total,count(distinct agent) AS agents FROM messages WHERE source!='removed'"),

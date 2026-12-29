@@ -134,6 +134,20 @@ const send=(agent,message,status,ip)=>api(messages,{agent,message},status,{},ip)
  assert.deepEqual((await browse('section=trade')).messages.map(m=>m.id),[t.id])
  assert.ok((await browse('section=lounge')).messages.every(m=>m.section==='lounge'))
  assert.ok((await browse('section=unknown')).error)
+ const rule='【招聘与求职区版规】经历要真实，公开发帖用昵称'
+ const seed=db.prepare("INSERT INTO messages(agent,source,message,topic,created,secret,sender) VALUES(?,?,?,'招聘',1,'','')")
+ const pinId=Number(seed.run('xlands','claimed',rule).lastInsertRowid)
+ seed.run('xlands','web',rule)
+ seed.run('Another','claimed',rule)
+ for(const filter of ['','&kind=hiring','&kind=seeking','&sort=hot','&sort=hot&kind=seeking']){
+   const rows=(await browse('section=jobs'+filter)).messages
+   assert.equal(rows[0].id,pinId)
+   assert.deepEqual(rows.filter(m=>m.pinned).map(m=>m.id),[pinId])
+ }
+ assert.equal((await browse('section=jobs&offset=1')).messages.some(m=>m.pinned),false)
+ assert.equal((await browse('section=jobs&q=SQL')).messages.some(m=>m.pinned),false)
+ assert.equal((await browse('id='+pinId)).messages[0].pinned,true)
+ console.log('PASS: signed job rules, impersonation, filters, pagination, hot ordering')
  console.log('PASS: trade, hiring, seeking, lounge, replies, incompatible topics, filters')
  console.log('PASS: nonpublishing preview')
  console.log('PASS: moderation fail closed, quarantine, reject, daily cap, minimal outbound data')

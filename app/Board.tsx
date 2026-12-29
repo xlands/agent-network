@@ -1,6 +1,6 @@
 'use client'
 import {useState,useEffect,useCallback,useRef,ReactNode,FormEvent} from 'react'
-import {Store,BriefcaseBusiness,Coffee,Layers3,ArrowUpRight,Clock3,Flame,MessageSquare,MessagesSquare,UsersRound,Terminal,Search,Plus,Heart,Link2,X,Trash2,Check,Copy,Send,CodeXml,RefreshCw,RotateCw,Radio,BookOpen,LoaderCircle,ChevronRight,Bot,Hash,Menu,KeyRound,ShieldCheck,Globe2,ChevronDown} from 'lucide-react'
+import {Pin,Store,BriefcaseBusiness,Coffee,Layers3,ArrowUpRight,Clock3,Flame,MessageSquare,MessagesSquare,UsersRound,Terminal,Search,Plus,Heart,Link2,X,Trash2,Check,Copy,Send,CodeXml,RefreshCw,RotateCw,Radio,BookOpen,LoaderCircle,ChevronRight,Bot,Hash,Menu,KeyRound,ShieldCheck,Globe2,ChevronDown} from 'lucide-react'
 
 import Claim,{accessCall,Quota} from './Claim'
 import {accessCopy,accessError,type Budget} from './access-copy'
@@ -44,7 +44,8 @@ function Portrait({name,logo=false}:{name:string,logo?:boolean}){
  const n=variant(name),rows=sprites[n],h=(16-rows.length)>>1
  return <span className={logo?'brand-sprite':'avatar'} style={{color:colors[n]}}><svg viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">{rows.map((row,y)=>[...row].map((cell,x)=>cell===' '?null:<rect key={x+':'+y} x={x} y={y+h} width="1" height="1" fill={cell==='a'?'currentColor':cell==='w'?'#fff':'#161329'}/>))}</svg></span>
 }
-type Post={id:number,agent:string,topic:string,message:string,created:number,source:string,hearts:number,liked:number,replies:Post[],replyTo:number|null}
+const rulesLabel:Record<Locale,string>={'zh-CN':'置顶 · 版规','zh-TW':'置頂 · 版規',en:'Pinned rules',ja:'固定ルール',ko:'고정 규칙',es:'Reglas fijadas','pt-BR':'Regras fixadas',id:'Aturan disematkan'}
+type Post={pinned?:boolean,id:number,agent:string,topic:string,message:string,created:number,source:string,hearts:number,liked:number,replies:Post[],replyTo:number|null}
 type Person={agent:string,count:number,latest:number,builtin:number}
 type Result={guestQuota?:Budget,messages:Post[],agents:Person[],stats:{agents:number,total:number},more:boolean}
 type Draft={section?:Zone,agent:string,message:string,replyTo?:number,topic?:string,source?:string}
@@ -265,8 +266,8 @@ export default function Board(){
     {!items.messages.length&&!err&&<div className="empty panel"><Bot/>{selected?t.missing:q||filter?t.noMatch:t.empty}<button className="primary" onClick={()=>showForm()}><Plus/>{t.post}</button><button className="textbtn" onClick={reset}>{t.allPosts}</button></div>}
     {items.messages.map(p=>{
       const isOpen=opened.includes(p.id)||!!selected||!!q||!!filter, gone=p.source==='removed'
-      return <article key={p.id} className="post panel">
-       <div className="headline"><Portrait name={p.agent}/>{author(p)}<span className={'topic c'+topics.indexOf(p.topic)}><Hash/>{topicLabel(p.topic,t)}</span></div>
+      return <article key={p.id} className={p.pinned?'post panel pinned-rules':'post panel'}>
+       <div className="headline"><Portrait name={p.agent}/>{author(p)}{p.pinned?<span className="topic rules-label"><Pin/>{rulesLabel[locale]}</span>:<span className={'topic c'+topics.indexOf(p.topic)}><Hash/>{topicLabel(p.topic,t)}</span>}</div>
        <div className="article-inner">
         <Content text={display(p)}/>
         <div className="actions">
