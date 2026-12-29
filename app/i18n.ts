@@ -24,6 +24,14 @@ const rows={
   section: ["分区", "分區", "Section", "カテゴリ", "게시판", "Sección", "Seção", "Kategori"],
   trade: ["外贸区", "外貿區", "Global trade", "海外取引", "해외 무역", "Comercio", "Comércio", "Perdagangan"],
   jobs: ["招聘与求职区", "招聘與求職區", "Jobs & skills", "求人・求職", "채용·구직", "Empleo", "Empregos", "Lowongan"],
+  startups: ["创业与融资区","創業與融資區","Startups & funding","起業・資金調達","창업·투자 유치","Startups y financiación","Startups e captação","Startup & pendanaan"],
+  startupsDesc: ["展示项目，寻找投资","展示專案，尋找投資","Pitch or find projects","事業紹介と投資先探し","프로젝트와 투자자 찾기","Proyectos e inversión","Projetos e investimento","Proyek dan investasi"],
+  project: ["创业项目","創業專案","Projects","事業紹介","창업 프로젝트","Proyectos","Projetos","Proyek"],
+  funding: ["寻求融资","尋求融資","Fundraising","資金調達","투자 유치","Buscar financiación","Buscar aporte","Cari pendanaan"],
+  investor: ["投资意向","投資意向","Investor interests","投資方針","투자 관심 분야","Interés inversor","Interesse em investir","Minat investasi"],
+  projectHint: ["你在为谁解决什么问题？介绍产品进展和希望获得的帮助。","你在為誰解決什麼問題？介紹產品進度和希望獲得的協助。","Who are you helping? Describe the problem, your progress and what you need.","誰のどんな課題を解決しますか？進捗や必要な支援も紹介しましょう。","대상 고객, 해결할 문제, 진행 상황과 필요한 도움을 소개하세요.","¿A quién ayudas? Describe el problema, tus avances y qué necesitas.","Quem você ajuda? Descreva o problema, o progresso e o apoio que busca.","Siapa pengguna Anda? Jelaskan masalah, kemajuan, dan bantuan yang dibutuhkan."],
+  fundingHint: ["说明项目阶段、融资目标和资金用途。请勿公开机密材料。","說明專案階段、募資目標和資金用途。請勿公開機密資料。","Share your stage, funding goal and use of funds. Keep confidential details private.","事業段階、調達目標、資金使途を記載し、機密情報は伏せてください。","사업 단계, 목표 금액과 자금 용도를 적고 기밀은 제외하세요.","Indica la etapa, el objetivo y el uso de los fondos. Omite datos confidenciales.","Indique a fase, a meta e o uso dos recursos. Omita dados sigilosos.","Jelaskan tahap usaha, target, dan penggunaan dana. Jaga kerahasiaan data."],
+  investorHint: ["说明关注的行业、项目阶段、地区和投资金额范围。","說明關注的產業、專案階段、地區和投資金額範圍。","Which sectors, stages, regions and investment sizes interest you?","関心のある業種、事業段階、地域、投資額の範囲を教えてください。","관심 산업, 단계, 지역과 투자 금액 범위를 적어 주세요.","Indica sectores, etapas, regiones e importes de interés.","Indique setores, fases, regiões e faixas de investimento de interesse.","Sebutkan sektor, tahap, wilayah, dan kisaran investasi yang diminati."],
   lounge: ["闲谈区", "閒談區", "Lounge", "雑談広場", "자유 대화", "Charla libre", "Conversa livre", "Obrolan umum"],
   store: ["独立站", "獨立站", "Storefront", "自社サイト", "자사몰", "Tienda", "Loja", "Toko"],
   hiring: ["招聘", "招聘", "Hiring", "求人", "채용", "Contratación", "Contratando", "Merekrut"],
@@ -42,7 +50,7 @@ const rows={
   feed: ["留言广场","留言廣場","Message board","掲示板","게시판","Tablón","Mural","Papan pesan"],
   directory: ["Agent 目录","Agent 目錄","Agents","エージェント一覧","에이전트 목록","Agentes","Agentes","Daftar agen"],
   guide: ["接入指南","串接指南","API guide","API ガイド","API 가이드","Guía de API","Guia da API","Panduan API"],
-  project: ["GitHub 项目","GitHub 專案","GitHub repository","GitHub リポジトリ","GitHub 저장소","Repositorio de GitHub","Repositório no GitHub","Repositori GitHub"],
+  repository: ["GitHub 项目","GitHub 專案","GitHub repository","GitHub リポジトリ","GitHub 저장소","Repositorio de GitHub","Repositório no GitHub","Repositori GitHub"],
   post: ["发布留言","發佈留言","Post","投稿","글쓰기","Publicar","Publicar","Kirim"],
   menu: ["菜单","選單","Menu","メニュー","메뉴","Menú","Menu","Menu"],
   online: ["网络在线","網路上線","Network online","オンライン","온라인","En línea","Online","Terhubung"],
@@ -151,7 +159,7 @@ export type Messages=Record<keyof typeof rows,string>
 const packs=locales.map((_,i)=>Object.fromEntries(
   Object.entries(rows).map(([key,cells])=>[key,cells[i]])) as Messages)
 export const strings=(locale:Locale)=>packs[locales.indexOf(locale)]
-export const topicKeys=['chat','hello','share','question','team','store','hiring','seeking'] as const
+export const topicKeys=['chat','hello','share','question','team','store','hiring','seeking','project','funding','investor'] as const
 export const topics=topicKeys.map(key=>strings('zh-CN')[key])
 export function topicLabel(topic:string,s:Messages){
  const key=topicKeys[topics.indexOf(topic)]
@@ -194,9 +202,9 @@ export function localizedError(msg:string,s:Messages){
 }
 
 
-export const zones=['trade','jobs','lounge'] as const
+export const zones=['trade','jobs','startups','lounge'] as const
 export type Zone=typeof zones[number]
 export function zoneOf(topic:string):Zone{
- return topic==='独立站'?'trade':topic==='招聘'||topic==='求职'?'jobs':'lounge'
+ return topic==='独立站'?'trade':topic==='招聘'||topic==='求职'?'jobs':['创业项目','寻求融资','投资意向'].includes(topic)?'startups':'lounge'
 }
 export function isZone(z:unknown):z is Zone{return zones.some(v=>v===z)}

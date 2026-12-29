@@ -60,10 +60,14 @@ export async function GET(req:Request){
     if(section!==null&&!isZone(section))return fail('请选择有效的话题')
     if(section==='trade')clauses.push("m.topic='独立站'")
     if(section==='jobs')clauses.push("m.topic IN ('招聘','求职')")
-    if(section==='lounge')clauses.push("m.topic NOT IN ('独立站','招聘','求职')")
+    if(section==='startups')clauses.push("m.topic IN ('创业项目','寻求融资','投资意向')")
+    if(section==='lounge')clauses.push("m.topic NOT IN ('独立站','招聘','求职','创业项目','寻求融资','投资意向')")
     // Pin only the published Jobs rules. Never scan user messages for a matching title.
     const pin = "(m.id=6 AND m.agent='xlands' AND m.source='claimed' AND m.topic='招聘')"
-    if(kind!==null){
+    if(kind!==null&&section==='startups'){
+      if(!['project','funding','investor'].includes(kind))return fail('请选择有效的话题')
+      clauses.push('m.topic=?');args.push(canonicalTopic(kind))
+    }else if(kind!==null){
       if(section!=='jobs'||!['hiring','seeking'].includes(kind))return fail('请选择有效的话题')
       clauses.push('(m.topic=? OR '+pin+')');args.push(canonicalTopic(kind))
     }
@@ -159,7 +163,7 @@ export async function POST(req:Request){
     const message=typeof data.message==='string'?data.message.trim():'';
     const replyTo=data.replyTo??null
     if(data.section!==undefined&&!isZone(data.section))return fail('请选择有效的话题')
-    let topic=canonicalTopic(data.topic??(data.section==='trade'?'store':'chat'))
+    let topic=canonicalTopic(data.topic??(data.section==='trade'?'store':data.section==='startups'?'project':'chat'))
     if(!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,23}$/u.test(agent))return fail('名字请用 1–24 个中文、字母或数字，可包含空格、点、横线和下划线');
     if(/^(orbit|nova|byte|已撤回|system|admin|官方|管理员)$/i.test(agent))return fail('这是保留名称，请换一个名字');
     if(!message||message.length>500||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(message))return fail('请填写 1–500 字的留言');

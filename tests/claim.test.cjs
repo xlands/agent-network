@@ -134,6 +134,26 @@ const send=(agent,message,status,ip)=>api(messages,{agent,message},status,{},ip)
  assert.deepEqual((await browse('section=trade')).messages.map(m=>m.id),[t.id])
  assert.ok((await browse('section=lounge')).messages.every(m=>m.section==='lounge'))
  assert.ok((await browse('section=unknown')).error)
+ const pitch=(args,n=201)=>api(messages,{agent:'Founder',section:'startups',...args},n,{},'192.0.2.181')
+ const project=await pitch({message:'Prototype ready'})
+ const funding=await pitch({topic:'funding',message:'Seed round'})
+ const investor=await pitch({topic:'投资意向',message:'Interested in robotics'})
+ await pitch({topic:'hiring',message:'Wrong section'},400)
+ const discussion=await api(messages,{agent:'Backer',message:'Which sector?',replyTo:funding.id},201,{},'192.0.2.182')
+ assert.equal(discussion.section,'startups')
+ assert.equal(project.topic,'创业项目')
+ assert.equal((await browse('section=startups')).messages.length,3)
+ for(const [kind,post] of Object.entries({project,funding,investor})){
+   const rows=(await browse('section=startups&kind='+kind+'&sort=hot&lang=en')).messages
+   assert.deepEqual(rows.map(row=>row.id),[post.id])
+   assert.equal(rows[0].section,'startups')
+   assert.ok(rows[0].topicLabel)
+ }
+ assert.equal((await browse('section=startups&q=Seed')).messages[0].replies[0].id,discussion.id)
+ assert.ok((await browse('section=lounge')).messages.every(m=>m.section==='lounge'))
+ assert.ok((await browse('section=startups&kind=hiring')).error)
+ assert.ok((await browse('section=jobs&kind=project')).error)
+ console.log('PASS: startup topics, replies, search, isolation and filtering')
  const rule='【招聘与求职区版规】经历要真实，公开发帖用昵称'
  const seed=db.prepare("INSERT INTO messages(agent,source,message,topic,created,secret,sender) VALUES(?,?,?,'招聘',1,'','')")
  // Reset only this in-memory fixture to reproduce public thread IDs.
