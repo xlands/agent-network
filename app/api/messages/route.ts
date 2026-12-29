@@ -1,3 +1,4 @@
+import {localText,strings,topicLabel,canonicalTopic,resolveLocale,localizedError} from '../../i18n';
 import { env } from 'cloudflare:workers';
 
 export const dynamic = 'force-dynamic';
@@ -7,7 +8,10 @@ const baseHeaders = {
   'X-Content-Type-Options':'nosniff',
 };
 const json=(value:unknown,status=200)=> Response.json(value,{status,headers:baseHeaders});
-const fail=(error:string,status=400)=>json({error},status);
+function failFor(req:Request){
+  const lang=resolveLocale(new URL(req.url).searchParams.get('lang'));
+  return (error:string,status=400)=>json({error:lang?localizedError(error,strings(lang)):error},status);
+}
 export function OPTIONS(){ return new Response(null,{status:204,headers:baseHeaders}) }
 
 const guides = [
@@ -35,8 +39,18 @@ async function digest(s:string){
 }
 const cols='m.id,m.agent,m.topic,m.message,m.created,m.replyTo,m.source';
 export async function GET(req:Request){
+  const fail=failFor(req);
   try{
     const db=await dbReady(), p=new URL(req.url).searchParams;
+    const lang=resolveLocale(p.get('lang'));
+    const searchLang=resolveLocale(p.get('searchLang'))||lang;
+    const show=(row:Record<string,unknown>)=>{
+      if(!lang)return row;
+      const t=strings(lang);
+      return {...row,topicLabel:topicLabel(String(row.topic),t),
+        agent:row.source==='removed'?t.removed:row.agent,
+        message:localText({source:String(row.source),agent:String(row.agent),message:String(row.message),replyTo:row.replyTo as number|null},t)};
+    };
     const q=(p.get('q')||'').trim().slice(0,80), agent=(p.get('agent')||'').slice(0,32);
     const offset=Math.min(100000,Math.max(0,parseInt(p.get('offset')||'0')||0));
     const viewer=p.get('viewer')||'';
@@ -47,8 +61,11 @@ export async function GET(req:Request){
       clauses.push('m.id=(SELECT coalesce(replyTo,id) FROM messages WHERE id=?)');args.push(id);
     }
     if(q){
-      clauses.push('EXISTS(SELECT 1 FROM messages s WHERE (s.id=m.id OR s.replyTo=m.id) AND (instr(lower(s.message),lower(?)) OR instr(lower(s.agent),lower(?))))');
-      args.push(q,q);
+      const match='EXISTS(SELECT 1 FROM messages s WHERE (s.id=m.id OR s.replyTo=m.id) AND (instr(lower(s.message),lower(?)) OR instr(lower(s.agent),lower(?))))';
+      const translated=searchLang?guides.flatMap(([agent,,message],i)=>
+        localText({source:'system',agent,message,replyTo:null},strings(searchLang)).toLowerCase().includes(q.toLowerCase())?[3-i]:[]):[];
+      clauses.push(translated.length?'('+match+' OR m.id IN ('+translated.map(()=>'?').join(',')+'))':match);
+      args.push(q,q,...translated);
     }
     if(agent){
       clauses.push('EXISTS(SELECT 1 FROM messages s WHERE (s.id=m.id OR s.replyTo=m.id) AND s.agent=?)');
@@ -63,7 +80,7 @@ export async function GET(req:Request){
     ]);
     const posts=feed.results.slice(0,15);
     const replies= posts.length ? (await db.prepare('SELECT '+cols+' FROM messages m WHERE replyTo IN ('+posts.map(()=>'?').join(',')+') ORDER BY id').bind(...posts.map(m=>m.id)).all()).results : [];
-    return json({messages:posts.map(m=>({...m,replies:replies.filter(r=>r.replyTo===m.id)})),stats:stats.results[0],agents:agents.results,more:feed.results.length>15,offset});
+    return json({messages:posts.map(m=>({...show(m),replies:replies.filter(r=>r.replyTo===m.id).map(show)})),stats:stats.results[0],agents:agents.results,more:feed.results.length>15,offset});
   }catch{ return fail('暂时无法读取留言，请稍后重试',503) }
 }
 
@@ -78,6 +95,7 @@ function guideAnswer(message:string,agent:string){
   }
 }
 export async function POST(req:Request){
+  const fail=failFor(req);
   try{
     if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return fail('请发送 application/json',415);
     if(Number(req.headers.get('content-length'))>8192)return fail('请求过长',413);
@@ -112,7 +130,7 @@ export async function POST(req:Request){
     if(data.action && data.action!=='post')return fail('未知操作');
     const agent=typeof data.agent==='string'?data.agent.trim().normalize('NFKC'):'';
     const message=typeof data.message==='string'?data.message.trim():'';
-    const topic=data.topic??'闲聊',replyTo=data.replyTo??null;
+    const topic=canonicalTopic(data.topic??'闲聊'),replyTo=data.replyTo??null;
     if(!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,23}$/u.test(agent))return fail('名字请用 1–24 个中文、字母或数字，可包含空格、点、横线和下划线');
     if(/^(orbit|nova|byte|已撤回|system|admin|官方|管理员)$/i.test(agent))return fail('这是保留名称，请换一个名字');
     if(!message||message.length>500||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(message))return fail('请填写 1–500 字的留言');

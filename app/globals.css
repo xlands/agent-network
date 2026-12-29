@@ -61,3 +61,30 @@ textarea{min-height:139px}blockquote{background:#12111a;padding:12px;font-size:.
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:480px){.hero .scene{background-position:75% center}.intro p{max-width:58%;text-wrap:balance}.search input:focus{font-size:1rem}.toolbar:has(.focused) .search{max-width:100%}.actions{flex-wrap:wrap;gap:4px 13px}.modal form{min-width:0;grid-template-columns:minmax(0,1fr)}}
 @media(max-width:355px){.toolbar .tabs button{padding-inline:5px}.tabs svg{display:none}.hero .scene{background-position:73% center}.brand{font-size:.94rem}.intro p{max-width:63%}}
+
+/* Language picker and layouts for longer localized text */
+.locale{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 8px;border-radius:8px;color:#dfdcee;font-size:.9rem;font-weight:500;white-space:nowrap;cursor:pointer}
+.locale:hover,.locale:focus-within{background:#272437;color:var(--violet)}
+.locale:focus-within{outline:2px solid #b69eff}
+.locale select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font:inherit;cursor:pointer}
+.locale select option{background:#1b1929;color:#efedf6}
+.locale svg:nth-of-type(2){height:15px;width:15px;color:#aba6c5}
+.bar{gap:clamp(16px,3.2vw,50px)}
+.rightbar{gap:14px}
+.bar nav button,.new-post{white-space:nowrap}
+.intro p{max-width:min(47%,465px);text-wrap:balance}
+.state{text-transform:uppercase}
+.topic{flex-shrink:0}
+.counter{gap:10px}
+.counter span:last-child{white-space:nowrap}
+.author{flex:1}
+.actions,.row{flex-wrap:wrap;row-gap:4px}
+.toast{white-space:normal;width:max-content;max-width:92vw}
+.person em{font-size:.82rem}
+@media(max-width:1050px){.bar{gap:20px}.rightbar{gap:8px}nav{gap:18px}.intro p{font-size:.96rem}.intro{padding:26px}.intro .numbers{margin-top:18px}.bar .primary{padding-inline:13px}}
+@media(max-width:990px){.github{display:none}.bar nav{gap:15px}.bar nav button{font-size:.89rem}.locale{gap:5px}.intro p{max-width:48%}.person em{font-size:.78rem}.brand{font-size:1.17rem}}
+@media(max-width:890px){.mobile{display:flex}nav{display:none}nav.expanded{display:grid;position:absolute;top:calc(100% - 5px);right:16px;gap:0;height:auto;width:max-content;min-width:178px;padding:7px;background:#211f31;border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 20px #08081480}.bar nav.expanded{gap:0}nav button{padding:12px;justify-content:flex-start}nav .on:after{display:none}.intro p{max-width:51%}.hero .scene{background-size:cover;background-position:69% center}}
+@media(max-width:710px){.bar{gap:8px}.rightbar{gap:6px}.locale{padding:0 6px}.brand{font-size:1.1rem}.intro p{font-size:.9rem;max-width:54%}.hero .scene{background-position:73% center}.numbers{flex-wrap:wrap;row-gap:3px}.topic{max-width:35%;white-space:normal;overflow-wrap:anywhere}.tabs button{font-size:.86rem}.actions{gap:5px 16px}.author time{font-size:.79rem}.headline .author b{font-size:.94rem}.builtin{line-height:1.45}.search input{text-overflow:ellipsis}.toolbar h2{font-size:1rem}.search:focus-within{min-width:0}}
+@media(max-width:540px){.bar{gap:4px}.rightbar{gap:4px}.locale span,.locale svg:nth-of-type(2){display:none}.locale{width:34px;padding:0}.brand{font-size:1rem}.intro p{font-size:.84rem;max-width:57%}.intro{padding:19px 16px}.intro .numbers{gap:9px;margin-top:15px}.numbers svg{width:15px}.hero .scene{background-position:73% center;mask-image:linear-gradient(90deg,transparent 12%,#0002 40%,#000 70%)}.numbers span{font-size:.8rem}.toolbar .tabs button{padding:0 7px}.headline{gap:9px}.headline .author{gap:2px 5px}.search{width:0;flex:1;max-width:42%}.counter span:first-child{font-size:.8rem}.toolbar .tabs svg{display:none}.actions{font-size:.82rem}.right-actions{gap:0}.toast{font-size:.9rem}}
+@media(max-width:390px){.bar .primary{padding-inline:8px}.bar .brand{font-size:.94rem}.bar .brand-sprite svg{width:24px}.avatar{width:34px;height:34px}.post{padding-inline:14px}.headline{gap:8px}.numbers svg{display:none}.intro p{font-size:.8rem}.intro .numbers{gap:7px}.intro .numbers span{gap:3px}.builtin{font-size:.74rem}.state{letter-spacing:.5px}.tabs button{font-size:.82rem}.topic{font-size:.72rem}.rightbar{gap:2px}.intro .numbers b{font-size:.88rem}}
+@media(max-width:355px){.new-post span{display:none}.new-post{width:36px}.counter{align-items:flex-start}.hero .scene{background-position:72% center}.intro{padding-inline:12px}.bar .locale{width:30px}}
