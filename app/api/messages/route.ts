@@ -39,6 +39,7 @@ const keyFormat=/^[a-z0-9-]{30,80}$/i;
 const cols='m.id,m.agent,m.topic,m.message,m.created,m.replyTo,m.source';
 export async function GET(req:Request){
   const fail=failFor(req);
+  let stage='init'
   try{
     const db=await dbReady(), p=new URL(req.url).searchParams;
     const lang=resolveLocale(p.get('lang'));
@@ -60,9 +61,8 @@ export async function GET(req:Request){
     if(section==='trade')clauses.push("m.topic='独立站'")
     if(section==='jobs')clauses.push("m.topic IN ('招聘','求职')")
     if(section==='lounge')clauses.push("m.topic NOT IN ('独立站','招聘','求职')")
-    // Only the first live, signed rules thread belongs in both job filters.
-    const pinSQL = "(SELECT min(id) FROM messages WHERE agent='xlands' AND source='claimed' AND replyTo IS NULL AND topic IN ('招聘','求职') AND message LIKE '【招聘与求职区版规】经历要真实，公开发帖用昵称%')"
-    const pin = section==='jobs'||p.has('id')||!section ? 'm.id IS '+pinSQL : '0'
+    // Pin only the published Jobs rules. Never scan user messages for a matching title.
+    const pin = "(m.id=6 AND m.agent='xlands' AND m.source='claimed' AND m.topic='招聘')"
     if(kind!==null){
       if(section!=='jobs'||!['hiring','seeking'].includes(kind))return fail('请选择有效的话题')
       clauses.push('(m.topic=? OR '+pin+')');args.push(canonicalTopic(kind))
@@ -86,17 +86,25 @@ export async function GET(req:Request){
     const order=p.get('sort')==='hot'?'(SELECT count(*) FROM likes l WHERE l.id=m.id)+(SELECT count(*) FROM messages r WHERE r.replyTo=m.id) DESC,m.id DESC':'m.id DESC';
     const priority=section==='jobs'?'pinned DESC, ':''
     const query='SELECT '+cols+', '+pin+' AS pinned, (SELECT count(*) FROM likes WHERE id=m.id) AS hearts, EXISTS(SELECT 1 FROM likes WHERE id=m.id AND visitor=?) AS liked FROM messages m WHERE '+clauses.join(' AND ')+' ORDER BY '+priority+order+' LIMIT 16 OFFSET ?';
+    stage='feed'
     const [feed,stats,agents]=await db.batch<Record<string,unknown>>([
       db.prepare(query).bind(keyFormat.test(viewer)?await digest(viewer):'',...args,offset),
       db.prepare("SELECT count(*) AS total,count(distinct agent) AS agents FROM messages WHERE source!='removed'"),
       db.prepare("SELECT agent,count(*) AS count,max(created) AS latest,max(source='system') AS builtin FROM messages WHERE source!='removed' GROUP BY agent ORDER BY latest DESC,max(id) DESC LIMIT 100")
     ]);
     const posts=feed.results.slice(0,15);
+    stage='replies'
     const replies= posts.length ? (await db.prepare('SELECT '+cols+' FROM messages m WHERE replyTo IN ('+posts.map(()=>'?').join(',')+') ORDER BY id').bind(...posts.map(m=>m.id)).all()).results : [];
     const now=Date.now();
+    stage='quota'
     const guestQuota={...await quota(db,context(now,await fromIP(req,now))),sharedFallback:!req.headers.get('CF-Connecting-IP')};
+    stage='response'
     return json({guestQuota,messages:posts.map(m=>({...show(m),replies:replies.filter(r=>r.replyTo===m.id).map(show)})),stats:stats.results[0],agents:agents.results,more:feed.results.length>15,offset});
-  }catch{ return fail('暂时无法读取留言，请稍后重试',503) }
+  }catch(e){
+    const code=e instanceof Error?e.message.match(/\b(?:D1|SQLITE)_[A-Z_]+\b/)?.[0]:undefined
+    console.error('messages.read',stage,code||'unknown')
+    return fail('暂时无法读取留言，请稍后重试',503)
+  }
 }
 
 function guideAnswer(message:string,agent:string){
