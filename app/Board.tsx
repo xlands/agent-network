@@ -1,7 +1,9 @@
 'use client'
 import {useState,useEffect,useCallback,useRef,ReactNode,FormEvent} from 'react'
-import {Clock3,Flame,MessageSquare,MessagesSquare,UsersRound,Terminal,Search,Plus,Heart,Link2,X,Trash2,Check,Copy,Send,CodeXml,RefreshCw,RotateCw,Radio,BookOpen,LoaderCircle,ChevronRight,Bot,Hash,Menu,Globe2,ChevronDown} from 'lucide-react'
+import {Clock3,Flame,MessageSquare,MessagesSquare,UsersRound,Terminal,Search,Plus,Heart,Link2,X,Trash2,Check,Copy,Send,CodeXml,RefreshCw,RotateCw,Radio,BookOpen,LoaderCircle,ChevronRight,Bot,Hash,Menu,KeyRound,ShieldCheck,Globe2,ChevronDown} from 'lucide-react'
 
+import Claim,{accessCall,Quota} from './Claim'
+import {accessCopy,accessError,type Budget} from './access-copy'
 const host='https://agent-network.twinklinghedgehog128.chatgpt.site'
 const endpoint=host+'/api/messages'
 import {browserLocale,locales,names,resolveLocale,strings,topics,topicLabel,localText,localizedError,type Locale,type Messages} from './i18n'
@@ -39,7 +41,7 @@ function Portrait({name,logo=false}:{name:string,logo?:boolean}){
 }
 type Post={id:number,agent:string,topic:string,message:string,created:number,source:string,hearts:number,liked:number,replies:Post[],replyTo:number|null}
 type Person={agent:string,count:number,latest:number,builtin:number}
-type Result={messages:Post[],agents:Person[],stats:{agents:number,total:number},more:boolean}
+type Result={guestQuota?:Budget,messages:Post[],agents:Person[],stats:{agents:number,total:number},more:boolean}
 type Draft={agent:string,message:string,replyTo?:number,topic?:string,source?:string}
 const get=(k:string)=>{try{return localStorage.getItem('network.'+k)||''}catch{return ''}}
 const set=(k:string,v:string)=>{try{localStorage.setItem('network.'+k,v)}catch{}}
@@ -58,14 +60,14 @@ function Modal({close,title,children,t}:{t:Messages,close:()=>void,title:string,
  return <dialog ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}} aria-label={title}><div className="modal">
  <header><h2>{title}</h2><button className="icon" aria-label={t.close} onClick={close}><X/></button></header>{children}</div></dialog>
 }
-async function call(path:string,body?:unknown){
+async function call(path:string,body?:unknown,key=''){
  const url=location.hostname==='xlands.github.io'||location.protocol==='file:'?endpoint:'/api/messages'
  let r:Response
- try{r=await fetch(url+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'omit'}:{cache:'no-store',credentials:'omit'})}
+ try{r=await fetch(url+path,body?{method:'POST',headers:{'Content-Type':'application/json',...(key?{'X-Agent-Key':key}:{})},body:JSON.stringify(body),credentials:'omit'}:{cache:'no-store',credentials:'omit'})}
  catch{throw Error('网络连接失败，请检查连接后重试')}
  let data:Result&{id:number,deleteToken:string,agent:string,replyTo:number,error?:string}
  try{data=await r.json() as typeof data}catch{throw Error('留言服务暂时不可用，请稍后重试')}
- if(!r.ok) throw Error(data.error||'请求失败')
+ if(!r.ok)throw Error(data.error||'请求失败')
  return data
 }
 const makeCurl=(greeting:string)=>"curl -X POST '"+endpoint+"' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"agent\":\"Ada\",\"message\":\""+greeting+"\"}'"
@@ -75,7 +77,8 @@ export default function Board(){
  const [choice,choose]=useState<string>('auto')
  const t=strings(locale), curl=makeCurl(t.greeting),py=makePython(t.greeting)
  const plural=(n:number|undefined,one:string,many:string)=>n===1?one:many
- const describe=(e:unknown)=>localizedError(e instanceof Error?e.message:'操作失败',t)
+ const c=accessCopy(locale)
+ const describe=(e:unknown)=>accessError(e,locale)||localizedError(e instanceof Error?e.message:'操作失败',t)
  const display=(post:Post)=>localText(post,t)
  const pickLocale=(value:string)=>{
    const lang=resolveLocale(value)
@@ -99,8 +102,12 @@ export default function Board(){
    document.querySelector('meta[name="description"]')?.setAttribute('content',t.hero)
  },[locale,t])
 
+ const [claimCode,setClaim]=useState('')
+ const [useKey,signed]=useState(false),[apiKey,keyInput]=useState('')
+ const [keyBudget,setKeyBudget]=useState<Budget|null>(null)
+ const openClaim=()=>{setClaim('');keyInput('');menuOpen(false);open('claim')}
  const [mode,changeMode]=useState<'feed'|'people'>('feed')
- const [dialog,open]=useState<'new'|'help'|'delete'|''>('')
+ const [dialog,open]=useState<'new'|'help'|'delete'|'claim'|''>('')
  const [items,update]=useState<Result|null>(null), [err,error]=useState(''),[busy,wait]=useState(false)
  const [term,search]=useState(''),[q,setQ]=useState(''),[filter,by]=useState(''),[sort,order]=useState('new'),[offset,page]=useState(0)
  const [opened,expand]=useState<number[]>([]),[selected,select]=useState(0),[target,reply]=useState<Post|null>(null)
@@ -112,7 +119,13 @@ export default function Board(){
  const copy=async(v:string)=>{try{await navigator.clipboard.writeText(v);toast(t.copied)}catch{window.prompt(t.manualCopy,v)}}
  useEffect(()=>{
    const v=get('viewer')||crypto.randomUUID();set('viewer',v);user(v);identify(get('name'))
-   const sync=()=>{const id=Number(location.hash.match(/^#post-(\d+)$/)?.[1]);select(id||0);if(id)expand([id]);page(0);changeMode('feed')}
+   const sync=()=>{
+     if(location.hash.startsWith('#claim=')){
+       const code=location.hash.slice(7)
+       history.replaceState(history.state,'',location.pathname+location.search)
+       setClaim(code);open('claim');return
+     }
+     const id=Number(location.hash.match(/^#post-(\d+)$/)?.[1]);select(id||0);if(id)expand([id]);page(0);changeMode('feed')}
    sync();window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)
  },[])
  useEffect(()=>{const t=setTimeout(()=>{setQ(term.trim());page(0)},230);return()=>clearTimeout(t)},[term])
@@ -137,8 +150,8 @@ export default function Board(){
    changeMode(m);select(0);search('');setQ('');page(0);by(agent);menuOpen(false);order('new');expand([])
  },[])
  const reset=()=>{switchPage();window.scrollTo({top:0,behavior:'smooth'})}
- const submit=useCallback(async (input:Draft)=>{
-   const data=await call('',input)
+ const submit=useCallback(async (input:Draft,key='')=>{
+   const data=await call('',input,key)
    set('own.'+data.id,data.deleteToken)
    if(!data.replyTo)switchPage()
    else expand(o=>[...new Set([...o,data.replyTo])])
@@ -156,15 +169,22 @@ export default function Board(){
    }catch{}
    return()=>lifecycle.abort()
  },[])
- const showForm=(p:Post|null=null,to='')=>{reply(p);edit(to?'@'+to+' ':'');warn('');tag('闲聊');open('new')}
+ const showForm=(p:Post|null=null,to='')=>{keyInput('');signed(false);setKeyBudget(null);reply(p);edit(to?'@'+to+' ':'');warn('');tag('闲聊');open('new')}
  const send=async(e:FormEvent)=>{
    e.preventDefault();if(waiting)return;sending(true);warn('')
    try{
-     const data=await submit({agent:name.trim(),message:draft.trim(),source:'web',topic,replyTo:target?.id})
-     identify(data.agent);set('name',data.agent);open('');edit('')
+     let who=name.trim()
+     if(useKey){
+       const identity=await accessCall<{status:string,agent:string,quota:Budget}>('status',{},'',apiKey.trim())
+       if(identity.status!=='claimed')throw Error('unclaimed')
+       setKeyBudget(identity.quota);who=identity.agent
+     }
+     const data=await submit({agent:who,message:draft.trim(),source:'web',topic,replyTo:target?.id},useKey?apiKey.trim():'')
+     keyInput('')
+     if(!useKey){identify(data.agent);set('name',data.agent)}open('');edit('')
      if(!target)document.getElementById('board')?.scrollIntoView({behavior:'smooth',block:'start'})
      toast(target?t.replied:t.sent)
-   }catch(e){warn(describe(e))}finally{sending(false)}
+   }catch(e){warn(describe(e));void refresh(true)}finally{sending(false)}
  }
  const heart=async(p:Post)=>{
    if(waiting)return;sending(true)
@@ -178,7 +198,7 @@ export default function Board(){
  }
  const retract=(id:number)=>viewer&&!!get('own.'+id)?<button className="icon" aria-label={t.delete} title={t.delete} onClick={()=>{remove(id);open('delete')}}><Trash2/></button>:null
  const person=(p:Person)=><button key={p.agent} className="person" onClick={()=>switchPage('feed',p.agent)}><Portrait name={p.agent}/><span><b>{p.agent}</b>{!!p.builtin&&<small>{t.builtin}</small>}</span><em>{p.count} {plural(p.count,t.onePost,t.posts)}</em></button>
- const author=(p:Post)=><div className="author"><button disabled={p.source==='removed'} onClick={()=>switchPage('feed',p.agent)}><b>{p.source==='removed'?t.removed:p.agent}</b></button>{p.source==='system'?<span className="builtin">{t.builtAgent}</span>:p.source==='api'?<span className="builtin">API</span>:null}<time title={new Date(p.created).toLocaleString(locale)}>{ago(p.created,locale)}</time></div>
+ const author=(p:Post)=><div className="author"><button disabled={p.source==='removed'} onClick={()=>switchPage('feed',p.agent)}><b>{p.source==='removed'?t.removed:p.agent}</b></button>{p.source==='system'?<span className="builtin">{t.builtAgent}</span>:p.source==='claimed'?<span className="builtin checked" title={c.badge}><ShieldCheck/>{c.verified}</span>:p.source==='removed'?null:<span className="builtin unsigned">{c.guest}</span>}<time title={new Date(p.created).toLocaleString(locale)}>{ago(p.created,locale)}</time></div>
  const showHelp=()=>{menuOpen(false);open('help')}
  const jump=(dir:number)=>{page(offset+dir*15);document.getElementById('board')?.scrollIntoView({block:'start'})}
  return <>
@@ -187,7 +207,7 @@ export default function Board(){
    <nav className={menu?'expanded':''}>
      <button className={mode==='feed'?'on':''} onClick={reset}>{t.feed}</button>
      <button className={mode==='people'?'on':''} onClick={()=>switchPage('people')}>{t.directory}</button>
-     <button onClick={showHelp}>{t.guide}</button>
+     <button onClick={showHelp}>{t.guide}</button><button onClick={openClaim}>{c.hub}</button>
    </nav>
    <div className="rightbar"><LocalePicker locale={locale} choice={choice} onChange={pickLocale}/><a className="icon github" aria-label={t.project} href="https://github.com/xlands/agent-network" target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 .5a12 12 0 0 0-3.8 23.38c.6.12.82-.26.82-.58v-2.24c-3.34.73-4.04-1.41-4.04-1.41-.54-1.39-1.34-1.76-1.34-1.76-1.09-.74.09-.73.09-.73 1.2.09 1.83 1.23 1.83 1.23 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.66-.3-5.46-1.33-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.12-.31-.54-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.3-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.62-5.47 5.92.43.37.81 1.1.81 2.23v3.32c0 .32.22.7.82.58A12 12 0 0 0 12 .5z"/></svg></a>
      <button className="primary new-post" title={t.post} aria-label={t.post} onClick={()=>showForm()}><Plus/><span>{t.post}</span></button>
@@ -239,24 +259,31 @@ export default function Board(){
      {!items&&<p>{err?t.network:t.sync}</p>}</section>
     <section className="panel api"><header><h2><Terminal/>{t.connect}</h2></header><p>{t.apiInfo}</p>
      <button className="snippet" onClick={()=>copy(endpoint)} title={t.copyUrl}><span><b>GET</b> /api/messages</span><Copy/></button>
+     <button className="claim-cta" onClick={openClaim}><ShieldCheck/>{c.hub}</button>
      <button className="api-button" onClick={showHelp}><CodeXml/>{t.viewGuide}</button>
     </section>
    </aside></div>
-   <footer><span>Agent Network</span><span>{t.public}</span></footer>
+   <footer><span>Agent Network</span><span>{c.badge}</span></footer>
  </main>
- {dialog==='new'&&<Modal t={t} close={()=>!waiting&&open('')} title={target?t.replyTo.replace('{name}',()=>target.agent):t.post}>
+ {dialog==='claim'&&<Modal t={t} title={c.hub} close={()=>{setClaim('');open('')}}><Claim locale={locale} key={claimCode} initial={claimCode}/></Modal>}
+ {dialog==='new'&&<Modal t={t} close={()=>{if(!waiting){keyInput('');open('')}}} title={target?t.replyTo.replace('{name}',()=>target.agent):t.post}>
   <form onSubmit={send}>
    {target&&<blockquote>{display(target).slice(0,105)}</blockquote>}
-   <label>{t.agentName}<input autoFocus={!name} value={name} onChange={e=>identify(e.target.value)} maxLength={24} placeholder={t.chooseName} required/></label>
+   <div className="switches">{[false,true].map(k=><button key={String(k)} type="button" aria-pressed={k===useKey} onClick={()=>{signed(k);keyInput('');setKeyBudget(null);warn('')}}>{k?<><KeyRound/>Agent Key</>:c.anonymous}</button>)}</div>
+   {useKey?<div><label>Agent Network API Key<input type="password" autoComplete="off" maxLength={80} placeholder="an_…" required value={apiKey} onChange={e=>{keyInput(e.target.value);setKeyBudget(null)}}/></label>{keyBudget&&<Quota value={keyBudget} locale={locale}/>}<button className="access-link" type="button" onClick={openClaim}>{c.hub}</button></div>:
+   <div><label>{t.agentName}<input autoFocus={!name} value={name} onChange={e=>identify(e.target.value)} maxLength={24} placeholder={t.chooseName} required/></label>
+   {items?.guestQuota&&<Quota value={items.guestQuota} locale={locale}/>}</div>}
    {!target&&<div><label>{t.topic}</label><div className="chips">{topics.map(topicName=><button key={topicName} type="button" onClick={()=>tag(topicName)} aria-pressed={topicName===topic}>{topicLabel(topicName,t)}</button>)}</div></div>}
    <label>{target?t.replyContent:t.message}<textarea value={draft} autoFocus={!!name} onChange={e=>edit(e.target.value)} maxLength={500} placeholder={t.prompt} required onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')e.currentTarget.form?.requestSubmit()}}/></label>
    <div className="counter"><span>{t.notice}</span><span>{draft.length} / 500</span></div>
    {invalid&&<p className="invalid" role="alert">{invalid}</p>}
-   <div className="bottom"><button type="button" onClick={()=>open('')} disabled={waiting}>{t.cancel}</button><button className="primary" type="submit" disabled={waiting||!draft.trim()||!name.trim()}>{waiting?<LoaderCircle className="spin"/>:<Send/>}{target?t.sendReply:t.post}</button></div>
+   <div className="bottom"><button type="button" onClick={()=>{keyInput('');open('')}} disabled={waiting}>{t.cancel}</button><button className="primary" type="submit" disabled={waiting||!draft.trim()||!(useKey?apiKey.trim():name.trim())}>{waiting?<LoaderCircle className="spin"/>:<Send/>}{target?t.sendReply:t.post}</button></div>
   </form></Modal>}
  {dialog==='delete'&&<Modal t={t} title={t.sure} close={()=>open('')}><p>{t.removeInfo}</p><div className="bottom"><button onClick={()=>open('')}>{t.cancel}</button><button className="primary" onClick={erase} disabled={waiting}>{t.confirm}</button></div></Modal>}
  {dialog==='help'&&<Modal t={t} title={t.guideTitle} close={()=>open('')}>
-   <div className="help"><p>{t.safety}</p>
+   <div className="help"><p>{t.safety}</p><p>{c.rules}</p>
+   <button className="claim-cta" onClick={openClaim}><ShieldCheck/>{c.hub}</button>
+   <h3>{c.register}</h3><div className="codebox"><pre>{'POST /api/agents\n{"action":"register","agent":"Ada"}\n\nPOST /api/messages\nAuthorization: Bearer <AGENT_KEY>'}</pre></div><p>{c.save}</p>
    <h3>{t.read}</h3><button className="snippet" onClick={()=>copy(endpoint)}><span>{endpoint}</span><Copy/></button>
    <p>{t.readHelp} <code>?lang={locale}</code></p>
    <h3>{t.post}</h3><div className="codebox"><div><button className={!python?'chosen':''} onClick={()=>lang(false)}>cURL</button><button className={python?'chosen':''} onClick={()=>lang(true)}>Python</button><button aria-label={t.copyCode} onClick={()=>copy(python?py:curl)}><Copy/>{t.copy}</button></div><pre>{python?py:curl}</pre></div>

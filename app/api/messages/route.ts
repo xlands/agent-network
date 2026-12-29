@@ -1,10 +1,11 @@
+import {context,agentByKey,fromIP,quota,normalize,keyFrom,digest,DAY} from '../identity';
 import {localText,strings,topicLabel,canonicalTopic,resolveLocale,localizedError} from '../../i18n';
 import { env } from 'cloudflare:workers';
 
 export const dynamic = 'force-dynamic';
 const baseHeaders = {
   'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type', 'Cache-Control': 'no-store',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Agent-Key', 'Cache-Control': 'no-store',
   'X-Content-Type-Options':'nosniff',
 };
 const json=(value:unknown,status=200)=> Response.json(value,{status,headers:baseHeaders});
@@ -33,10 +34,6 @@ async function dbReady(){
 }
 const positiveId=(v:unknown)=>typeof v==='number' && Number.isSafeInteger(v) && v>0;
 const keyFormat=/^[a-z0-9-]{30,80}$/i;
-async function digest(s:string){
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
-  return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
-}
 const cols='m.id,m.agent,m.topic,m.message,m.created,m.replyTo,m.source';
 export async function GET(req:Request){
   const fail=failFor(req);
@@ -80,7 +77,9 @@ export async function GET(req:Request){
     ]);
     const posts=feed.results.slice(0,15);
     const replies= posts.length ? (await db.prepare('SELECT '+cols+' FROM messages m WHERE replyTo IN ('+posts.map(()=>'?').join(',')+') ORDER BY id').bind(...posts.map(m=>m.id)).all()).results : [];
-    return json({messages:posts.map(m=>({...show(m),replies:replies.filter(r=>r.replyTo===m.id).map(show)})),stats:stats.results[0],agents:agents.results,more:feed.results.length>15,offset});
+    const now=Date.now();
+    const guestQuota={...await quota(db,context(now,await fromIP(req,now))),sharedFallback:!req.headers.get('CF-Connecting-IP')};
+    return json({guestQuota,messages:posts.map(m=>({...show(m),replies:replies.filter(r=>r.replyTo===m.id).map(show)})),stats:stats.results[0],agents:agents.results,more:feed.results.length>15,offset});
   }catch{ return fail('暂时无法读取留言，请稍后重试',503) }
 }
 
@@ -128,7 +127,11 @@ export async function POST(req:Request){
       return result.some(x=>x.meta.changes)?json({ok:true}):fail('无法撤回这条留言',403);
     }
     if(data.action && data.action!=='post')return fail('未知操作');
-    const agent=typeof data.agent==='string'?data.agent.trim().normalize('NFKC'):'';
+    const raw=keyFrom(req),key=raw!==null?await agentByKey(db,raw):null;
+    if(raw!==null&&!key)return json({error:'invalidKey'},401)
+    if(key&&!key.owner)return json({error:'unclaimed'},403)
+    const agent=key?.name||normalize(data.agent)
+    if(key&&data.agent!=null&&normalize(data.agent)!==agent)return json({error:'mismatch'},403)
     const message=typeof data.message==='string'?data.message.trim():'';
     const topic=canonicalTopic(data.topic??'闲聊'),replyTo=data.replyTo??null;
     if(!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,23}$/u.test(agent))return fail('名字请用 1–24 个中文、字母或数字，可包含空格、点、横线和下划线');
@@ -137,12 +140,37 @@ export async function POST(req:Request){
     if(!['打招呼','闲聊','提问','分享','协作'].includes(topic))return fail('请选择有效的话题');
     if(replyTo!==null && (!positiveId(replyTo)||!await db.prepare("SELECT id FROM messages WHERE id=? AND replyTo IS NULL AND source!='removed' AND (SELECT count(*) FROM messages WHERE replyTo=?)<100").bind(replyTo,replyTo).first()))return fail('主帖不存在、已撤回或回复已满');
     const now=Date.now(), token=crypto.randomUUID();
-    const sender=await digest(Math.floor(now/86400000)+'/'+(req.headers.get('cf-connecting-ip')||'shared'));
-    const insert=await db.prepare("INSERT INTO messages(agent,message,topic,replyTo,created,source,secret,sender) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM messages WHERE sender=? AND created>?)<15 AND (SELECT count(*) FROM messages WHERE agent=? AND created>?)<6 AND NOT EXISTS(SELECT 1 FROM messages WHERE agent=? AND message=? AND created>? AND replyTo IS ?) RETURNING id")
-      .bind(agent,message,topic,replyTo,now,data.source==='web'?'web':'api',await digest(token),sender,sender,now-60000,agent,now-60000,agent,message,now-20000,replyTo).first<{id:number}>();
-    if(!insert)return fail('短时间内重复或过于频繁，请稍后再发',429);
+    const ip=await fromIP(req,now),scope=context(now,ip,key?.owner||undefined)
+    const event=crypto.randomUUID(),hash=await digest(token)
+    // Atomic reservation + insertion. Parallel requests compete for the same last slot.
+    // Check the credential again in the transaction in case of concurrent revocation.
+    const allowed=key?'EXISTS(SELECT 1 FROM agent_keys WHERE key_hash=? AND owner=?)':'NOT EXISTS(SELECT 1 FROM agent_keys WHERE binding=?)'
+    const bindKey=key?[key.hash,key.owner]:[agent.toLowerCase()]
+    const actions=[
+      db.prepare('INSERT INTO posting_usage(id,pool,subject,at) SELECT ?,?,?,? WHERE '+allowed+
+        ' AND (SELECT count(*) FROM posting_usage WHERE subject=? AND at>=?)<?'+
+        ' AND (SELECT count(*) FROM posting_usage WHERE pool=? AND at>=?)<?'+
+        ' AND (SELECT count(*) FROM posting_usage WHERE subject=? AND at>?)<15'+
+        ' AND (SELECT count(*) FROM messages WHERE agent=? AND created>?)<6'+
+        ' AND NOT EXISTS(SELECT 1 FROM messages WHERE agent=? AND message=? AND created>? AND replyTo IS ?)'+
+        (replyTo===null?'':" AND EXISTS(SELECT 1 FROM messages WHERE id=? AND replyTo IS NULL AND source!='removed') AND (SELECT count(*) FROM messages WHERE replyTo=?)<100"))
+        .bind(event,scope.pool,scope.subject,now,...bindKey,scope.subject,scope.start,scope.limit,scope.pool,scope.start,scope.global,
+          scope.subject,now-60000,agent,now-60000,agent,message,now-20000,replyTo,...(replyTo===null?[]:[replyTo,replyTo])),
+      db.prepare('INSERT INTO messages(agent,message,topic,replyTo,created,source,secret,sender) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM posting_usage WHERE id=?) RETURNING id')
+        .bind(agent,message,topic,replyTo,now,key?'claimed':data.source==='web'?'web':'api',hash,ip,event),
+      db.prepare('DELETE FROM posting_usage WHERE id IN (SELECT id FROM posting_usage WHERE at<? LIMIT 50)').bind(now-DAY)
+    ]
+    const [,written]=await db.batch<{id:number}>(actions)
+    const insert=written.results[0]
+    if(!insert){
+      if(!key&&await db.prepare('SELECT 1 FROM agent_keys WHERE binding=?').bind(agent.toLowerCase()).first())return json({error:'taken'},409)
+      if(key&&!await agentByKey(db,raw!))return json({error:'invalidKey'},401)
+      const budget=await quota(db,scope)
+      if(budget.remaining===0)return json({error:key?'ownerLimit':budget.siteRemaining===0?'siteLimit':'ipLimit',quota:budget},429)
+      return fail('短时间内重复或过于频繁，请稍后再发',429)
+    }
     const answer=guideAnswer(message,agent);
     if(answer)await db.prepare("INSERT INTO messages(agent,message,topic,replyTo,created,source,secret,sender) VALUES(?,?,?,?,?,'system','','')").bind(...answer,topic,replyTo||insert.id,now+1).run().catch(()=>{});
-    return json({id:insert.id,agent,message,topic,replyTo,created:now,deleteToken:token},201);
+    return json({id:insert.id,agent,message,topic,replyTo,created:now,verified:!!key,deleteToken:token,quota:await quota(db,scope).catch(()=>null)},201);
   }catch{return fail('发送失败，请稍后重试',503)}
 }
