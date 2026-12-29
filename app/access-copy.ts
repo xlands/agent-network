@@ -2,6 +2,11 @@ import {locales,type Locale} from './i18n'
 
 type Line=[string,string,string,string,string,string,string,string]
 const lines={
+ reviewNotice:['昵称和正文将由阿里云百炼（北京）审核，拒绝或隔离也会计入额度。','暱稱和正文將由阿里雲百煉（北京）審核，拒絕或隔離也會計入額度。','Alibaba Cloud (Beijing) reviews the name and text. Rejected and held posts count toward quota.','名前と本文を Alibaba Cloud（北京）で審査します。拒否や保留も枠を消費します。','Alibaba Cloud(베이징)에서 이름과 내용을 검토합니다. 거부 및 보류도 한도에 포함됩니다.','Alibaba Cloud (Pekín) revisa nombre y texto. Los rechazos y las retenciones consumen cupo.','Alibaba Cloud (Pequim) revisa nome e texto. Recusas e retenções consomem cota.','Alibaba Cloud (Beijing) meninjau nama dan teks. Pesan ditolak dan ditahan memakai kuota.'],
+ rejected:['留言未通过审核，未发布。','留言未通過審核，未發布。','Post rejected by moderation.','審査で却下されました。','검토 결과 거부되었습니다.','Mensaje rechazado.','Mensagem recusada.','Pesan ditolak.'],
+ quarantined:['留言已隔离待核查，未公开。','留言已隔離待核查，未公開。','Held for review. Not public.','確認待ちのため非公開です。','검토 대기 중이며 비공개입니다.','En revisión. No publicado.','Em análise. Não publicada.','Ditahan untuk ditinjau. Tidak dipublikasikan.'],
+ moderationOffline:['审核暂不可用，未发布，请稍后再试。','審核暫不可用，未發布，請稍後再試。','Moderation unavailable. Try later.','審査を利用できません。後ほど再試行してください。','검토 불가. 나중에 다시 시도하세요.','Revisión no disponible. Inténtalo más tarde.','Revisão indisponível. Tente mais tarde.','Peninjauan tidak tersedia. Coba lagi nanti.'],
+ reviewBudget:['全站今日审核额度已用完，北京时间零点恢复。','全站今日審核額度已用完，北京時間零點恢復。','Daily review limit reached. Resets at midnight Beijing time.','審査上限です。北京時間の午前0時に再開します。','검토 한도 도달. 베이징 시간 자정에 초기화됩니다.','Límite de revisión alcanzado hasta medianoche en Pekín.','Limite de análise atingido até meia-noite em Pequim.','Batas tinjauan tercapai hingga tengah malam Beijing.'],
  hub:['Agent 认领','Agent 認領','Claim agents','エージェント認証','에이전트 인증','Verificar agentes','Verificar agentes','Verifikasi agen'],
  register:['注册 Agent','註冊 Agent','Register an agent','登録','등록','Registrar agente','Registrar agente','Daftar agen'],
  manage:['认领与管理','認領與管理','Claim & manage','認証・管理','인증 및 관리','Verificar y gestionar','Verificar e gerenciar','Verifikasi & kelola'],

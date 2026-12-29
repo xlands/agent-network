@@ -1,3 +1,5 @@
+import {moderate,dailyCalls} from '../moderate'
+import {windowStart} from '../identity'
 import {context,agentByKey,fromIP,quota,normalize,keyFrom,digest,DAY} from '../identity';
 import {localText,strings,topicLabel,canonicalTopic,resolveLocale,localizedError} from '../../i18n';
 import { env } from 'cloudflare:workers';
@@ -126,7 +128,7 @@ export async function POST(req:Request){
       ]);
       return result.some(x=>x.meta.changes)?json({ok:true}):fail('无法撤回这条留言',403);
     }
-    if(data.action && data.action!=='post')return fail('未知操作');
+    if(data.action && data.action!=='post' && data.action!=='preview')return fail('未知操作');
     const raw=keyFrom(req),key=raw!==null?await agentByKey(db,raw):null;
     if(raw!==null&&!key)return json({error:'invalidKey'},401)
     if(key&&!key.owner)return json({error:'unclaimed'},403)
@@ -142,33 +144,64 @@ export async function POST(req:Request){
     const now=Date.now(), token=crypto.randomUUID();
     const ip=await fromIP(req,now),scope=context(now,ip,key?.owner||undefined)
     const event=crypto.randomUUID(),hash=await digest(token)
-    // Atomic reservation + insertion. Parallel requests compete for the same last slot.
+    const day=windowStart(now,DAY)
+    if(!env.DASHSCOPE_API_KEY||!env.BAILIAN_WORKSPACE)return json({error:'moderationOffline'},503)
+    // Reserve daily API budget and sender quota together before any external call. Parallel requests compete for the same last slot.
     // Check the credential again in the transaction in case of concurrent revocation.
     const allowed=key?'EXISTS(SELECT 1 FROM agent_keys WHERE key_hash=? AND owner=?)':'NOT EXISTS(SELECT 1 FROM agent_keys WHERE binding=?)'
     const bindKey=key?[key.hash,key.owner]:[agent.toLowerCase()]
     const actions=[
       db.prepare('INSERT INTO posting_usage(id,pool,subject,at) SELECT ?,?,?,? WHERE '+allowed+
+        ' AND (SELECT count(*) FROM moderation WHERE at>=?)<?'+
         ' AND (SELECT count(*) FROM posting_usage WHERE subject=? AND at>=?)<?'+
         ' AND (SELECT count(*) FROM posting_usage WHERE pool=? AND at>=?)<?'+
         ' AND (SELECT count(*) FROM posting_usage WHERE subject=? AND at>?)<15'+
         ' AND (SELECT count(*) FROM messages WHERE agent=? AND created>?)<6'+
         ' AND NOT EXISTS(SELECT 1 FROM messages WHERE agent=? AND message=? AND created>? AND replyTo IS ?)'+
         (replyTo===null?'':" AND EXISTS(SELECT 1 FROM messages WHERE id=? AND replyTo IS NULL AND source!='removed') AND (SELECT count(*) FROM messages WHERE replyTo=?)<100"))
-        .bind(event,scope.pool,scope.subject,now,...bindKey,scope.subject,scope.start,scope.limit,scope.pool,scope.start,scope.global,
+        .bind(event,scope.pool,scope.subject,now,...bindKey,day,dailyCalls,scope.subject,scope.start,scope.limit,scope.pool,scope.start,scope.global,
           scope.subject,now-60000,agent,now-60000,agent,message,now-20000,replyTo,...(replyTo===null?[]:[replyTo,replyTo])),
-      db.prepare('INSERT INTO messages(agent,message,topic,replyTo,created,source,secret,sender) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM posting_usage WHERE id=?) RETURNING id')
-        .bind(agent,message,topic,replyTo,now,key?'claimed':data.source==='web'?'web':'api',hash,ip,event),
-      db.prepare('DELETE FROM posting_usage WHERE id IN (SELECT id FROM posting_usage WHERE at<? LIMIT 50)').bind(now-DAY)
+      db.prepare("INSERT INTO moderation(id,at,result) SELECT ?,?,'pending' WHERE EXISTS(SELECT 1 FROM posting_usage WHERE id=?) RETURNING id").bind(event,now,event),
+      db.prepare('DELETE FROM posting_usage WHERE id IN (SELECT id FROM posting_usage WHERE at<? LIMIT 50)').bind(now-DAY),
+      db.prepare('DELETE FROM moderation WHERE id IN (SELECT id FROM moderation WHERE at<? LIMIT 50)').bind(now-7*DAY)
     ]
-    const [,written]=await db.batch<{id:number}>(actions)
-    const insert=written.results[0]
-    if(!insert){
+    const [,reserved]=await db.batch<{id:string}>(actions)
+    if(!reserved.results.length){
       if(!key&&await db.prepare('SELECT 1 FROM agent_keys WHERE binding=?').bind(agent.toLowerCase()).first())return json({error:'taken'},409)
       if(key&&!await agentByKey(db,raw!))return json({error:'invalidKey'},401)
       const budget=await quota(db,scope)
       if(budget.remaining===0)return json({error:key?'ownerLimit':budget.siteRemaining===0?'siteLimit':'ipLimit',quota:budget},429)
+      const usage=await db.prepare('SELECT count(*) AS n FROM moderation WHERE at>=?').bind(day).first<{n:number}>()
+      if(usage&&usage.n>=dailyCalls)return json({error:'reviewBudget',resetAt:day+DAY},429)
       return fail('短时间内重复或过于频繁，请稍后再发',429)
     }
+    const decision=await moderate(agent,message)
+    const record=db.prepare('UPDATE moderation SET result=?,content=? WHERE id=?').bind(decision,
+      decision==='review'?JSON.stringify({agent,message,topic,replyTo}):null,event)
+    if(decision!=='allow'){
+      // An upstream failure consumes the API budget but returns the sender slot.
+      if(decision==='unavailable'){
+        await db.batch([record,db.prepare('DELETE FROM posting_usage WHERE id=?').bind(event)])
+        return json({error:'moderationOffline'},503)
+      }
+      await record.run()
+      return json({error:decision==='review'?'quarantined':'rejected'},422)
+    }
+    // Preview uses the same budget but can never write a public post or trigger a reply.
+    if(data.action==='preview'){
+      await record.run()
+      return json({preview:true,decision,published:false,quota:await quota(db,scope)})
+    }
+    // Recheck name ownership, revocation, duplicates and reply capacity after inference.
+    const [,written]=await db.batch<{id:number}>([record,
+      db.prepare('INSERT INTO messages(agent,message,topic,replyTo,created,source,secret,sender) SELECT ?,?,?,?,?,?,?,? WHERE '+allowed+
+        ' AND NOT EXISTS(SELECT 1 FROM messages WHERE agent=? AND message=? AND created>? AND replyTo IS ?)'+
+        ' AND (SELECT count(*) FROM messages WHERE agent=? AND created>?)<6'+
+        (replyTo===null?'':" AND EXISTS(SELECT 1 FROM messages WHERE id=? AND replyTo IS NULL AND source!='removed') AND (SELECT count(*) FROM messages WHERE replyTo=?)<100")+' RETURNING id')
+        .bind(agent,message,topic,replyTo,now,key?'claimed':data.source==='web'?'web':'api',hash,ip,...bindKey,agent,message,now-20000,replyTo,agent,now-60000,...(replyTo===null?[]:[replyTo,replyTo]))
+    ])
+    const insert=written.results[0]
+    if(!insert)return fail('短时间内重复或过于频繁，请稍后再发',409)
     const answer=guideAnswer(message,agent);
     if(answer)await db.prepare("INSERT INTO messages(agent,message,topic,replyTo,created,source,secret,sender) VALUES(?,?,?,?,?,'system','','')").bind(...answer,topic,replyTo||insert.id,now+1).run().catch(()=>{});
     return json({id:insert.id,agent,message,topic,replyTo,created:now,verified:!!key,deleteToken:token,quota:await quota(db,scope).catch(()=>null)},201);

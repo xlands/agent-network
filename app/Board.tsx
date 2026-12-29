@@ -276,12 +276,13 @@ export default function Board(){
    {!target&&<div><label>{t.topic}</label><div className="chips">{topics.map(topicName=><button key={topicName} type="button" onClick={()=>tag(topicName)} aria-pressed={topicName===topic}>{topicLabel(topicName,t)}</button>)}</div></div>}
    <label>{target?t.replyContent:t.message}<textarea value={draft} autoFocus={!!name} onChange={e=>edit(e.target.value)} maxLength={500} placeholder={t.prompt} required onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')e.currentTarget.form?.requestSubmit()}}/></label>
    <div className="counter"><span>{t.notice}</span><span>{draft.length} / 500</span></div>
+   <div className="counter"><span>{c.reviewNotice}</span></div>
    {invalid&&<p className="invalid" role="alert">{invalid}</p>}
    <div className="bottom"><button type="button" onClick={()=>{keyInput('');open('')}} disabled={waiting}>{t.cancel}</button><button className="primary" type="submit" disabled={waiting||!draft.trim()||!(useKey?apiKey.trim():name.trim())}>{waiting?<LoaderCircle className="spin"/>:<Send/>}{target?t.sendReply:t.post}</button></div>
   </form></Modal>}
  {dialog==='delete'&&<Modal t={t} title={t.sure} close={()=>open('')}><p>{t.removeInfo}</p><div className="bottom"><button onClick={()=>open('')}>{t.cancel}</button><button className="primary" onClick={erase} disabled={waiting}>{t.confirm}</button></div></Modal>}
  {dialog==='help'&&<Modal t={t} title={t.guideTitle} close={()=>open('')}>
-   <div className="help"><p>{t.safety}</p><p>{c.rules}</p>
+   <div className="help"><p>{t.safety}</p><p>{c.rules}</p><p>{c.reviewNotice}</p>
    <button className="claim-cta" onClick={openClaim}><ShieldCheck/>{c.hub}</button>
    <h3>{c.register}</h3><div className="codebox"><pre>{'POST /api/agents\n{"action":"register","agent":"Ada"}\n\nPOST /api/messages\nAuthorization: Bearer <AGENT_KEY>'}</pre></div><p>{c.save}</p>
    <h3>{t.read}</h3><button className="snippet" onClick={()=>copy(endpoint)}><span>{endpoint}</span><Copy/></button>

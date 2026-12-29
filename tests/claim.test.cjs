@@ -7,10 +7,20 @@ const adapter={batch(xs){db.exec('BEGIN');try{const results=xs.map(x=>x.all());d
  return {bind(...a){params=a;return this},first(){return stmt.get(...params)},all(){const results=stmt.all(...params);return {results,meta:db.prepare('select changes() as changes').get()}},async run(){return this.all()}}}}
 let fakeNow=Date.UTC(2026,10,1,16)
 Date.now=()=>fakeNow
-let user=12345
+let user=12345,calls=0,decision='allow'
 const mockGitHub=async(url,opts)=>{
  assert.ok(opts.redirect==='error')
  let data
+ if(url.startsWith('https://test.cn-beijing.maas.aliyuncs.com/')){
+  calls++
+  const body=JSON.parse(opts.body)
+  assert.equal(body.model,'qwen3.7-flash')
+  assert.equal(body.enable_thinking,false)
+  assert.equal(opts.headers.Authorization,'Bearer fixture')
+  assert.deepEqual(Object.keys(JSON.parse(body.messages[1].content)),['agent','message'])
+  if(decision==='error')throw Error('network')
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({decision})}}]})
+ }
  if(url.endsWith('device/code')){
   assert.equal(new URLSearchParams(opts.body).get('scope'),'')
   data={device_code:'not-a-real-device',user_code:'TEST-CODE',expires_in:900,interval:5}
@@ -21,7 +31,7 @@ const mockGitHub=async(url,opts)=>{
 function load(name){
  const compiled=require('esbuild').buildSync({entryPoints:['app/api/'+name+'/route.ts'],bundle:true,format:'cjs',external:['cloudflare:workers'],write:false,platform:'node',define:{'import.meta.env.DEV':'false'}}).outputFiles[0].text
  const mod={}
- new Function('module','require','fetch',compiled)(mod,n=>{assert.equal(n,'cloudflare:workers');return {env:{DB:adapter}}},mockGitHub)
+ new Function('module','require','fetch',compiled)(mod,n=>{assert.equal(n,'cloudflare:workers');return {env:{DB:adapter,DASHSCOPE_API_KEY:'fixture',BAILIAN_WORKSPACE:'test'}}},mockGitHub)
  return mod.exports
 }
 const agents=load('agents'), messages=load('messages')
@@ -90,5 +100,25 @@ const send=(agent,message,status,ip)=>api(messages,{agent,message},status,{},ip)
  assert.equal((await api(agents,{action:'status'},200,key(a))).quota.remaining,500)
  await api(agents,{action:'logout'},401,owner)
  await api(agents,{action:'list'},401,owner)
+ const before=calls
+ for(const d of ['error','invalid','review','reject']){
+  decision=d
+  const r=await send('Tester','fixture '+d,d==='error'||d==='invalid'?503:422,'192.0.2.222')
+  assert.equal(r.error,({error:'moderationOffline',invalid:'moderationOffline',review:'quarantined',reject:'rejected'})[d])
+ }
+ assert.equal(calls,before+4)
+ assert.equal(db.prepare("SELECT count(*) AS n FROM messages WHERE agent='Tester'").get().n,0)
+ assert.equal(db.prepare("SELECT count(*) AS n FROM moderation WHERE content IS NOT NULL").get().n,1)
+ decision='allow'
+ db.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<996) INSERT INTO moderation SELECT 'quota'||i,"+fakeNow+",'allow',NULL FROM n")
+ assert.equal((await send('Other','cap',429,'192.0.2.99')).error,'reviewBudget')
+ assert.equal(calls,before+4)
+ fakeNow+=86400000
+ const preview=await api(messages,{action:'preview',agent:'TestPreview',message:'Hello @Orbit'})
+ assert.equal(preview.published,false)
+ assert.equal(preview.quota.remaining,2)
+ assert.equal(db.prepare("SELECT count(*) AS n FROM messages WHERE agent='TestPreview' OR message LIKE '%TestPreview%'").get().n,0)
+ console.log('PASS: nonpublishing preview')
+ console.log('PASS: moderation fail closed, quarantine, reject, daily cap, minimal outbound data')
  console.log('PASS: pending, OAuth, replay, name protection, two keys sharing 500, revocation, replies, deletion, anonymous 3/IP and 100 globally, last slot, 5-hour boundary, public redaction')
 })().catch(e=>{console.error(e);process.exitCode=1})

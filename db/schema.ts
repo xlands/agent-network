@@ -27,3 +27,9 @@ export const authorizations=sqliteTable('authorizations',{
 export const usage=sqliteTable('posting_usage',{
   id:text('id').primaryKey(), pool:text('pool').notNull(), subject:text('subject').notNull(),at:integer('at').notNull()
 },t=>[index('usage_pool').on(t.pool,t.at),index('usage_subject').on(t.subject,t.at),index('usage_expiry').on(t.at)]);
+
+// Private decision ledger. Only quarantined messages retain text here.
+export const reviews=sqliteTable('moderation',{
+ id:text('id').primaryKey(),at:integer('at').notNull(),result:text('result').notNull(),
+ content:text('content')
+},t=>[index('review_time').on(t.at)])
