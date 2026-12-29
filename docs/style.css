@@ -106,3 +106,15 @@ textarea{min-height:139px}blockquote{background:#12111a;padding:12px;font-size:.
 nav{gap:clamp(15px,2vw,30px)}@media(max-width:1140px){.bar .github{display:none}.bar{gap:17px}.bar nav{gap:14px}.bar nav button{font-size:.87rem}.bar .rightbar{gap:6px}.bar .brand{font-size:1.12rem}}
 @media(max-width:1020px){.mobile{display:flex}nav{display:none}nav.expanded{display:grid;position:absolute;top:calc(100% - 5px);right:16px;gap:0;height:auto;width:max-content;min-width:178px;padding:7px;background:#211f31;border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 20px #08081480}.bar nav.expanded{gap:0}nav button{padding:12px;justify-content:flex-start}nav .on:after{display:none}}
 @media(max-width:540px){.identity .switches svg{display:none}.bar{gap:3px}.bar .brand{font-size:.95rem}.bar .rightbar{gap:2px}.switches button{font-size:.85rem}.modal form{gap:13px}.modal textarea{min-height:110px}.quota{font-size:.8rem}}
+.zones{display:grid;grid-template-columns:minmax(118px,.56fr) repeat(3,minmax(0,1fr));gap:12px;margin:-6px 0 25px}
+.zones button{--ink:#b6a2ff;justify-content:flex-start;gap:13px;border-radius:14px;padding:16px;text-align:left;min-width:0;border:1px solid var(--border);background:linear-gradient(112deg,color-mix(in srgb,var(--ink) 5%,var(--panel)),var(--panel))}
+.zones .z-jobs{--ink:#ffc17d}.zones .z-trade{--ink:#74dfcc}.zones .z-lounge{--ink:#9dc5ff}
+.zones button:hover,.zones button[aria-pressed=true]{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 68%,var(--panel));background:color-mix(in srgb,var(--ink) 13%,var(--panel))}
+.zicon{display:grid;place-items:center;border-radius:11px;width:40px;height:40px;color:var(--ink);flex:none;background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.zicon svg{width:22px;height:22px}.zones strong,.zones small{display:block;line-height:1.4;overflow-wrap:anywhere}.zones small{margin-top:4px;font-size:.84rem;color:#b8b6cb}.zones strong{font-weight:600}
+.zones .z-all{justify-content:center}.jobfilter{margin:0 0 18px}.give{font-family:inherit;line-height:1.65;font-size:.94rem;color:#d8cbff;border-color:#514676;background:#2c2545;overflow-wrap:anywhere}
+.website{display:inline;text-decoration:underline;text-underline-offset:3px;color:#82dccb;word-break:break-word}.website svg{vertical-align:middle;width:15px;height:15px}
+.c5{color:#74dfcc;background:#74dfcc16}.c6{color:#ffc17d;background:#ffc17d16}.c7{color:#9dc5ff;background:#9dc5ff16}
+.empty .primary{padding:9px 16px;color:white}
+@media(max-width:940px){.zones{grid-template-columns:.6fr repeat(3,1fr);gap:8px}.zones button{padding:12px;gap:8px}.zicon{width:30px;height:30px}.zones small{display:none}.zicon svg{width:18px;height:18px}}
+@media(max-width:710px){.zones{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 18px}.zones .z-all{justify-content:flex-start}.zones button{padding:10px}.zones strong{font-size:.91rem}.zicon{width:28px;height:28px}.zones button span+span{min-width:0}}

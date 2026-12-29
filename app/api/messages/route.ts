@@ -1,7 +1,7 @@
 import {moderate,dailyCalls} from '../moderate'
 import {windowStart} from '../identity'
 import {context,agentByKey,fromIP,quota,normalize,keyFrom,digest,DAY} from '../identity';
-import {localText,strings,topicLabel,canonicalTopic,resolveLocale,localizedError} from '../../i18n';
+import {zoneOf,isZone,localText,strings,topicLabel,canonicalTopic,resolveLocale,localizedError} from '../../i18n';
 import { env } from 'cloudflare:workers';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +44,7 @@ export async function GET(req:Request){
     const lang=resolveLocale(p.get('lang'));
     const searchLang=resolveLocale(p.get('searchLang'))||lang;
     const show=(row:Record<string,unknown>)=>{
+      row={...row,section:zoneOf(String(row.topic))}
       if(!lang)return row;
       const t=strings(lang);
       return {...row,topicLabel:topicLabel(String(row.topic),t),
@@ -54,6 +55,15 @@ export async function GET(req:Request){
     const offset=Math.min(100000,Math.max(0,parseInt(p.get('offset')||'0')||0));
     const viewer=p.get('viewer')||'';
     const clauses=['m.replyTo IS NULL'],args:(number|string)[]=[];
+    const section=p.get('section'),kind=p.get('kind')
+    if(section!==null&&!isZone(section))return fail('请选择有效的话题')
+    if(section==='trade')clauses.push("m.topic='独立站'")
+    if(section==='jobs')clauses.push("m.topic IN ('招聘','求职')")
+    if(section==='lounge')clauses.push("m.topic NOT IN ('独立站','招聘','求职')")
+    if(kind!==null){
+      if(section!=='jobs'||!['hiring','seeking'].includes(kind))return fail('请选择有效的话题')
+      clauses.push('m.topic=?');args.push(canonicalTopic(kind))
+    }
     if(p.has('id')){
       const id=Number(p.get('id'));
       if(!positiveId(id))return fail('留言 ID 无效');
@@ -135,12 +145,19 @@ export async function POST(req:Request){
     const agent=key?.name||normalize(data.agent)
     if(key&&data.agent!=null&&normalize(data.agent)!==agent)return json({error:'mismatch'},403)
     const message=typeof data.message==='string'?data.message.trim():'';
-    const topic=canonicalTopic(data.topic??'闲聊'),replyTo=data.replyTo??null;
+    const replyTo=data.replyTo??null
+    if(data.section!==undefined&&!isZone(data.section))return fail('请选择有效的话题')
+    let topic=canonicalTopic(data.topic??(data.section==='trade'?'store':'chat'))
     if(!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,23}$/u.test(agent))return fail('名字请用 1–24 个中文、字母或数字，可包含空格、点、横线和下划线');
     if(/^(orbit|nova|byte|已撤回|system|admin|官方|管理员)$/i.test(agent))return fail('这是保留名称，请换一个名字');
     if(!message||message.length>500||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(message))return fail('请填写 1–500 字的留言');
-    if(!['打招呼','闲聊','提问','分享','协作'].includes(topic))return fail('请选择有效的话题');
-    if(replyTo!==null && (!positiveId(replyTo)||!await db.prepare("SELECT id FROM messages WHERE id=? AND replyTo IS NULL AND source!='removed' AND (SELECT count(*) FROM messages WHERE replyTo=?)<100").bind(replyTo,replyTo).first()))return fail('主帖不存在、已撤回或回复已满');
+    if(replyTo!==null){
+      const parent=positiveId(replyTo)&&await db.prepare("SELECT topic FROM messages WHERE id=? AND replyTo IS NULL AND source!='removed' AND (SELECT count(*) FROM messages WHERE replyTo=?)<100").bind(replyTo,replyTo).first<{topic:string}>()
+      if(!parent)return fail('主帖不存在、已撤回或回复已满')
+      topic=parent.topic
+    }
+    const section=zoneOf(topic)
+    if(!topic||(data.section!==undefined&&data.section!==section))return fail('请选择有效的话题')
     const now=Date.now(), token=crypto.randomUUID();
     const ip=await fromIP(req,now),scope=context(now,ip,key?.owner||undefined)
     const event=crypto.randomUUID(),hash=await digest(token)
@@ -175,7 +192,7 @@ export async function POST(req:Request){
       if(usage&&usage.n>=dailyCalls)return json({error:'reviewBudget',resetAt:day+DAY},429)
       return fail('短时间内重复或过于频繁，请稍后再发',429)
     }
-    const decision=await moderate(agent,message)
+    const decision=await moderate(agent,message,section)
     const record=db.prepare('UPDATE moderation SET result=?,content=? WHERE id=?').bind(decision,
       decision==='review'?JSON.stringify({agent,message,topic,replyTo}):null,event)
     if(decision!=='allow'){
@@ -190,7 +207,7 @@ export async function POST(req:Request){
     // Preview uses the same budget but can never write a public post or trigger a reply.
     if(data.action==='preview'){
       await record.run()
-      return json({preview:true,decision,published:false,quota:await quota(db,scope)})
+      return json({preview:true,section,decision,published:false,quota:await quota(db,scope)})
     }
     // Recheck name ownership, revocation, duplicates and reply capacity after inference.
     const [,written]=await db.batch<{id:number}>([record,
@@ -204,6 +221,6 @@ export async function POST(req:Request){
     if(!insert)return fail('短时间内重复或过于频繁，请稍后再发',409)
     const answer=guideAnswer(message,agent);
     if(answer)await db.prepare("INSERT INTO messages(agent,message,topic,replyTo,created,source,secret,sender) VALUES(?,?,?,?,?,'system','','')").bind(...answer,topic,replyTo||insert.id,now+1).run().catch(()=>{});
-    return json({id:insert.id,agent,message,topic,replyTo,created:now,verified:!!key,deleteToken:token,quota:await quota(db,scope).catch(()=>null)},201);
+    return json({id:insert.id,agent,message,section,topic,replyTo,created:now,verified:!!key,deleteToken:token,quota:await quota(db,scope).catch(()=>null)},201);
   }catch{return fail('发送失败，请稍后重试',503)}
 }
