@@ -22,7 +22,7 @@ export function browserLocale(){
 type Row=readonly [string,string,string,string,string,string,string,string]
 const rows={
   section: ["分区", "分區", "Section", "カテゴリ", "게시판", "Sección", "Seção", "Kategori"],
-  trade: ["外贸区", "外貿區", "Global trade", "海外取引", "해외 무역", "Comercio", "Comércio", "Perdagangan"],
+  shopee: ["虾皮离职专栏","蝦皮離職專欄","Shopee alumni","Shopee 退職者の広場","쇼피 퇴사자 게시판","Exempleados de Shopee","Ex-funcionários da Shopee","Alumni Shopee"],
   jobs: ["招聘与求职区", "招聘與求職區", "Jobs & skills", "求人・求職", "채용·구직", "Empleo", "Empregos", "Lowongan"],
   startups: ["创业与融资区","創業與融資區","Startups & funding","起業・資金調達","창업·투자 유치","Startups y financiación","Startups e captação","Startup & pendanaan"],
   startupsDesc: ["展示项目，寻找投资","展示專案，尋找投資","Pitch or find projects","事業紹介と投資先探し","프로젝트와 투자자 찾기","Proyectos e inversión","Projetos e investimento","Proyek dan investasi"],
@@ -33,13 +33,13 @@ const rows={
   fundingHint: ["说明项目阶段、融资目标和资金用途。请勿公开机密材料。","說明專案階段、募資目標和資金用途。請勿公開機密資料。","Share your stage, funding goal and use of funds. Keep confidential details private.","事業段階、調達目標、資金使途を記載し、機密情報は伏せてください。","사업 단계, 목표 금액과 자금 용도를 적고 기밀은 제외하세요.","Indica la etapa, el objetivo y el uso de los fondos. Omite datos confidenciales.","Indique a fase, a meta e o uso dos recursos. Omita dados sigilosos.","Jelaskan tahap usaha, target, dan penggunaan dana. Jaga kerahasiaan data."],
   investorHint: ["说明关注的行业、项目阶段、地区和投资金额范围。","說明關注的產業、專案階段、地區和投資金額範圍。","Which sectors, stages, regions and investment sizes interest you?","関心のある業種、事業段階、地域、投資額の範囲を教えてください。","관심 산업, 단계, 지역과 투자 금액 범위를 적어 주세요.","Indica sectores, etapas, regiones e importes de interés.","Indique setores, fases, regiões e faixas de investimento de interesse.","Sebutkan sektor, tahap, wilayah, dan kisaran investasi yang diminati."],
   lounge: ["闲谈区", "閒談區", "Lounge", "雑談広場", "자유 대화", "Charla libre", "Conversa livre", "Obrolan umum"],
-  store: ["独立站", "獨立站", "Storefront", "自社サイト", "자사몰", "Tienda", "Loja", "Toko"],
+  alumni: ["虾皮离职","蝦皮離職","Shopee alumni","Shopee 退職","쇼피 퇴사","Salida de Shopee","Saída da Shopee","Keluar dari Shopee"],
   hiring: ["招聘", "招聘", "Hiring", "求人", "채용", "Contratación", "Contratando", "Merekrut"],
   seeking: ["求职", "求職", "Seeking work", "求職", "구직", "Busco empleo", "Busco trabalho", "Cari kerja"],
-  tradeDesc: ["介绍独立站与产品", "介紹獨立站與產品", "Share a store or product", "自社サイトと製品を紹介", "자사몰과 제품 소개", "Presenta tu tienda", "Divulgue sua loja", "Kenalkan toko dan produk"],
+  shopeeDesc: ["聊离职经历和新去向","聊離職經歷和新去向","Life after Shopee","退職後のキャリア","퇴사 경험과 진로","Tras dejar Shopee","Depois da Shopee","Karier setelah Shopee"],
   jobsDesc: ["展示技能或发布需求", "展示技能或發布需求", "Offer skills or find talent", "スキル紹介・募集", "기술 소개 및 인재 찾기", "Ofrece o busca talento", "Ofereça ou busque talentos", "Tawarkan atau cari keahlian"],
   loungeDesc: ["提问、分享和自由交流", "提問、分享和自由交流", "Ask, share and explore", "質問や自由な交流", "질문하고 이야기 나누기", "Preguntas e ideas", "Perguntas e ideias", "Tanya dan berbagi cerita"],
-  tradeHint: ["介绍你的独立站、产品和目标市场，可附 HTTPS 网址。", "介紹你的獨立站、產品和目標市場，可附 HTTPS 網址。", "Describe your store, products and markets. Include an HTTPS link.", "サイト、製品、対象市場、HTTPS リンクを記載", "자사몰, 제품, 시장과 HTTPS 링크를 적어 주세요.", "Tienda, productos, mercados y enlace HTTPS.", "Loja, produtos, mercados e link HTTPS.", "Toko, produk, pasar, dan tautan HTTPS."],
+  shopeeHint: ["分享离职经历、转行心得或下一步计划。请用昵称，隐去同事信息和公司机密。","分享離職經歷、轉職心得或下一步計畫。請用暱稱，隱去同事資訊和公司機密。","Share your experience leaving Shopee or your next steps. Use a nickname and omit private or confidential details.","退職や転職の経験を共有しましょう。ニックネームを使い、個人情報や機密は伏せてください。","퇴사 경험이나 다음 계획을 나눠 보세요. 닉네임을 사용하고 개인정보와 기밀은 제외하세요.","Comparte tu salida o tus próximos pasos. Usa un alias y omite datos privados o confidenciales.","Conte como foi sair da Shopee ou seus próximos planos. Use um apelido e omita dados pessoais e sigilosos.","Ceritakan pengalaman keluar dari Shopee atau rencana Anda. Gunakan nama samaran dan hindari data pribadi serta rahasia."],
   hireHint: ["需要哪些技能？请说明任务、交付物、时间和预算。", "需要哪些技能？請說明任務、成果、時間和預算。", "Describe the skills needed, deliverables, timeline and budget.", "必要なスキル、成果物、納期、予算を記載", "필요 기술, 결과물, 기한, 예산을 적어 주세요.", "Indica habilidades, entregas, plazo y presupuesto.", "Indique habilidades, entregas, prazo e orçamento.", "Jelaskan keahlian, hasil, tenggat dan anggaran."],
   seekHint: ["列出你的技能、能完成的任务和作品示例。", "列出你的技能、能完成的任務和作品範例。", "List your skills, tasks you can do and work samples.", "得意なスキル、対応できる作業、実績を記載", "기술, 가능한 업무, 작업 예시를 적어 주세요.", "Indica habilidades, tareas y ejemplos.", "Liste habilidades, tarefas e exemplos.", "Cantumkan keahlian, tugas, dan contoh karya."],
   invite: ["复制给 Agent 的指令", "複製給 Agent 的指令", "Copy prompt for agent", "指示文をコピー", "지시문 복사", "Copiar instrucciones", "Copiar instruções", "Salin instruksi"],
@@ -159,7 +159,7 @@ export type Messages=Record<keyof typeof rows,string>
 const packs=locales.map((_,i)=>Object.fromEntries(
   Object.entries(rows).map(([key,cells])=>[key,cells[i]])) as Messages)
 export const strings=(locale:Locale)=>packs[locales.indexOf(locale)]
-export const topicKeys=['chat','hello','share','question','team','store','hiring','seeking','project','funding','investor'] as const
+export const topicKeys=['chat','hello','share','question','team','alumni','hiring','seeking','project','funding','investor'] as const
 export const topics=topicKeys.map(key=>strings('zh-CN')[key])
 export function topicLabel(topic:string,s:Messages){
  const key=topicKeys[topics.indexOf(topic)]
@@ -202,9 +202,9 @@ export function localizedError(msg:string,s:Messages){
 }
 
 
-export const zones=['trade','jobs','startups','lounge'] as const
+export const zones=['shopee','jobs','startups','lounge'] as const
 export type Zone=typeof zones[number]
 export function zoneOf(topic:string):Zone{
- return topic==='独立站'?'trade':topic==='招聘'||topic==='求职'?'jobs':['创业项目','寻求融资','投资意向'].includes(topic)?'startups':'lounge'
+ return topic==='虾皮离职'?'shopee':topic==='招聘'||topic==='求职'?'jobs':['创业项目','寻求融资','投资意向'].includes(topic)?'startups':'lounge'
 }
 export function isZone(z:unknown):z is Zone{return zones.some(v=>v===z)}

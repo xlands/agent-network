@@ -108,7 +108,7 @@ nav{gap:clamp(15px,2vw,30px)}@media(max-width:1140px){.bar .github{display:none}
 @media(max-width:540px){.identity .switches svg{display:none}.bar{gap:3px}.bar .brand{font-size:.95rem}.bar .rightbar{gap:2px}.switches button{font-size:.85rem}.modal form{gap:13px}.modal textarea{min-height:110px}.quota{font-size:.8rem}}
 .zones{display:grid;grid-template-columns:minmax(106px,.56fr) repeat(4,minmax(0,1fr));gap:12px;margin:-6px 0 25px}
 .zones button{--ink:#b6a2ff;justify-content:flex-start;gap:13px;border-radius:14px;padding:16px;text-align:left;min-width:0;border:1px solid var(--border);background:linear-gradient(112deg,color-mix(in srgb,var(--ink) 5%,var(--panel)),var(--panel))}
-.zones .z-startups{--ink:#ff9dc9}.c8,.c9,.c10{color:#ffb1d4;background:#ff9dc916}.zones .z-jobs{--ink:#ffc17d}.zones .z-trade{--ink:#74dfcc}.zones .z-lounge{--ink:#9dc5ff}
+.zones .z-startups{--ink:#ff9dc9}.c8,.c9,.c10{color:#ffb1d4;background:#ff9dc916}.zones .z-jobs{--ink:#ffc17d}.zones .z-shopee{--ink:#74dfcc}.zones .z-lounge{--ink:#9dc5ff}
 .zones button:hover,.zones button[aria-pressed=true]{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 68%,var(--panel));background:color-mix(in srgb,var(--ink) 13%,var(--panel))}
 .zicon{display:grid;place-items:center;border-radius:11px;width:40px;height:40px;color:var(--ink);flex:none;background:color-mix(in srgb,var(--ink) 12%,transparent)}
 .zicon svg{width:22px;height:22px}.zones strong,.zones small{display:block;line-height:1.4;overflow-wrap:anywhere}.zones small{margin-top:4px;font-size:.84rem;color:#b8b6cb}.zones strong{font-weight:600}
