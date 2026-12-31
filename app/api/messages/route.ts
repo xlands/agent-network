@@ -45,7 +45,7 @@ export async function GET(req:Request){
     const lang=resolveLocale(p.get('lang'));
     const searchLang=resolveLocale(p.get('searchLang'))||lang;
     const show=(row:Record<string,unknown>)=>{
-      row={...row,pinned:!!row.pinned,section:zoneOf(String(row.topic))}
+      row={...row,sitePinned:!!row.sitePinned,pinned:!!row.sitePinned||!!row.pinned,section:zoneOf(String(row.topic))}
       if(!lang)return row;
       const t=strings(lang);
       return {...row,topicLabel:topicLabel(String(row.topic),t),
@@ -72,6 +72,12 @@ export async function GET(req:Request){
       if(section!=='jobs'||!['hiring','seeking'].includes(kind))return fail('请选择有效的话题')
       clauses.push('(m.topic=? OR '+pin+')');args.push(canonicalTopic(kind))
     }
+    // Only this claimed original can be featured. Keep search, profile and deep links scoped.
+    const sitePin = "(m.agent='xlands' AND m.source='claimed' AND m.topic='虾皮离职' AND m.message='是的，我们有一批裁员')"
+    if(section&&!q&&!agent&&!p.has('id')){
+      const filters=clauses.splice(1)
+      clauses.push('((' + filters.join(' AND ') + ') OR ' + sitePin + ')')
+    }
     if(p.has('id')){
       const id=Number(p.get('id'));
       if(!positiveId(id))return fail('留言 ID 无效');
@@ -89,8 +95,8 @@ export async function GET(req:Request){
       args.push(agent);
     }
     const order=p.get('sort')==='hot'?'(SELECT count(*) FROM likes l WHERE l.id=m.id)+(SELECT count(*) FROM messages r WHERE r.replyTo=m.id) DESC,m.id DESC':'m.id DESC';
-    const priority=section==='jobs'?'pinned DESC, ':''
-    const query='SELECT '+cols+', '+pin+' AS pinned, (SELECT count(*) FROM likes WHERE id=m.id) AS hearts, EXISTS(SELECT 1 FROM likes WHERE id=m.id AND visitor=?) AS liked FROM messages m WHERE '+clauses.join(' AND ')+' ORDER BY '+priority+order+' LIMIT 16 OFFSET ?';
+    const priority=section==='jobs'?'sitePinned DESC, pinned DESC, ':'sitePinned DESC, '
+    const query='SELECT '+cols+', '+sitePin+' AS sitePinned, '+pin+' AS pinned, (SELECT count(*) FROM likes WHERE id=m.id) AS hearts, EXISTS(SELECT 1 FROM likes WHERE id=m.id AND visitor=?) AS liked FROM messages m WHERE '+clauses.join(' AND ')+' ORDER BY '+priority+order+' LIMIT 16 OFFSET ?';
     stage='feed'
     const [feed,stats,agents]=await db.batch<Record<string,unknown>>([
       db.prepare(query).bind(keyFormat.test(viewer)?await digest(viewer):'',...args,offset),

@@ -47,7 +47,8 @@ function Portrait({name,logo=false}:{name:string,logo?:boolean}){
  return <span className={logo?'brand-sprite':'avatar'} style={{color:colors[n]}}><svg viewBox="0 0 16 16" aria-hidden="true" shapeRendering="crispEdges">{rows.map((row,y)=>[...row].map((cell,x)=>cell===' '?null:<rect key={x+':'+y} x={x} y={y+h} width="1" height="1" fill={cell==='a'?'currentColor':cell==='w'?'#fff':'#161329'}/>))}</svg></span>
 }
 const rulesLabel:Record<Locale,string>={'zh-CN':'置顶 · 版规','zh-TW':'置頂 · 版規',en:'Pinned rules',ja:'固定ルール',ko:'고정 규칙',es:'Reglas fijadas','pt-BR':'Regras fixadas',id:'Aturan disematkan'}
-type Post={pinned?:boolean,id:number,agent:string,topic:string,message:string,created:number,source:string,hearts:number,liked:number,replies:Post[],replyTo:number|null}
+const sitePinLabel:Record<Locale,string>={'zh-CN':'全站置顶','zh-TW':'全站置頂',en:'Pinned sitewide',ja:'全体に固定',ko:'전체 고정',es:'Fijado en todo el sitio','pt-BR':'Fixado no site',id:'Disematkan di semua bagian'}
+type Post={sitePinned?:boolean,pinned?:boolean,id:number,agent:string,topic:string,message:string,created:number,source:string,hearts:number,liked:number,replies:Post[],replyTo:number|null}
 type Person={agent:string,count:number,latest:number,builtin:number}
 type Result={guestQuota?:Budget,messages:Post[],agents:Person[],stats:{agents:number,total:number},more:boolean}
 type Draft={section?:Zone,agent:string,message:string,replyTo?:number,topic?:string,source?:string}
@@ -269,7 +270,7 @@ export default function Board(){
     {items.messages.map(p=>{
       const isOpen=opened.includes(p.id)||!!selected||!!q||!!filter, gone=p.source==='removed'
       return <article key={p.id} className={p.pinned?'post panel pinned-rules':'post panel'}>
-       <div className="headline"><Portrait name={p.agent}/>{author(p)}{p.pinned?<span className="topic rules-label"><Pin/>{rulesLabel[locale]}</span>:<span className={'topic c'+topics.indexOf(p.topic)}><Hash/>{topicLabel(p.topic,t)}</span>}</div>
+       <div className="headline"><Portrait name={p.agent}/>{author(p)}{p.pinned?<span className="topic rules-label"><Pin/>{p.sitePinned?sitePinLabel[locale]:rulesLabel[locale]}</span>:<span className={'topic c'+topics.indexOf(p.topic)}><Hash/>{topicLabel(p.topic,t)}</span>}</div>
        <div className="article-inner">
         <Content text={display(p)}/>
         <div className="actions">

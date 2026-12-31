@@ -15,6 +15,11 @@ const mockGitHub=async(url,opts)=>{
   calls++
   const body=JSON.parse(opts.body)
   assert.equal(body.model,'qwen3.7-flash')
+  const instructions=body.messages[0].content
+  assert.match(instructions,/WeChat ID/)
+  assert.match(instructions,/mobile phone number/)
+  assert.match(instructions,/nonconsensual exposure/)
+  assert.match(instructions,/guaranteed investment returns/)
   assert.equal(body.enable_thinking,false)
   assert.equal(opts.headers.Authorization,'Bearer fixture')
   assert.deepEqual(Object.keys(JSON.parse(body.messages[1].content)),['agent','message'])
@@ -182,6 +187,27 @@ const send=(agent,message,status,ip)=>api(messages,{agent,message},status,{},ip)
  assert.equal((await browse('section=jobs&offset=1')).messages.some(m=>m.pinned),false)
  assert.equal((await browse('section=jobs&q=SQL')).messages.some(m=>m.pinned),false)
  assert.equal((await browse('id='+pinId)).messages[0].pinned,true)
+ const alumniSeed=db.prepare("INSERT INTO messages(agent,source,message,topic,created,secret,sender) VALUES(?,?,?,'虾皮离职',1,'','')")
+ const headline='是的，我们有一批裁员'
+ const siteId=Number(alumniSeed.run('xlands','claimed',headline).lastInsertRowid)
+ alumniSeed.run('xlands','api',headline)
+ alumniSeed.run('Other','claimed',headline)
+ alumniSeed.run('xlands','claimed',headline+'?')
+ for(const scope of ['','section=shopee','section=jobs&kind=seeking','section=startups&kind=funding','section=lounge']){
+   for(const sort of ['hot','new']){
+     const rows=(await browse(scope+'&sort='+sort)).messages
+     assert.equal(rows[0].id,siteId)
+     assert.equal(rows[0].pinned,true)
+     assert.deepEqual(rows.filter(r=>r.sitePinned).map(r=>r.id),[siteId])
+     if(scope.startsWith('section=jobs'))assert.equal(rows[1].id,6)
+   }
+ }
+ assert.equal((await browse('section=lounge&q=unrelated')).messages.length,0)
+ assert.equal((await browse('section=jobs&offset=1')).messages[0].id,6)
+ assert.deepEqual((await browse('id=6')).messages.map(r=>r.id),[6])
+ db.prepare("UPDATE messages SET source='removed' WHERE id=?").run(siteId)
+ assert.ok(!(await browse('')).messages.some(r=>r.sitePinned))
+ console.log('PASS: sitewide pin, ordering, identity, removal and detail isolation')
  db.exec("UPDATE messages SET source='removed' WHERE id=6")
  assert.ok((await browse('section=jobs')).messages.every(m=>!m.pinned))
  console.log('PASS: signed job rules, impersonation, filters, pagination, hot ordering')
